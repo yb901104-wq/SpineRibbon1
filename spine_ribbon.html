@@ -1,0 +1,1460 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spine 飘带解算工具</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0c0c14;--bg2:#12121e;--bg3:#1a1a2e;--bg4:#24243a;
+  --border:#2a2a44;--border2:#3a3a5a;
+  --text:#d8d8ec;--text2:#9090b0;--text3:#606080;
+  --accent:#e0a030;--accent2:#f0c060;
+  --accentDim:rgba(224,160,48,.15);
+  --ribbon:#00d4ff;--ribbonDim:rgba(0,212,255,.12);
+  --danger:#ff4060;--success:#40e080;
+  --mono:'JetBrains Mono',monospace;
+  --sans:'DM Sans',system-ui,sans-serif;
+}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:13px}
+#app{display:flex;height:100vh}
+#sidebar{width:340px;min-width:340px;background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden}
+#sidebar::-webkit-scrollbar{width:5px}
+#sidebar::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+#main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+#canvas-wrap{flex:1;position:relative;overflow:hidden;background:var(--bg)}
+canvas{display:block;width:100%;height:100%}
+#timeline{height:52px;background:var(--bg2);border-top:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:10px}
+.panel{padding:14px 16px;border-bottom:1px solid var(--border)}
+.panel-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--text2);margin-bottom:10px;display:flex;align-items:center;justify-content:space-between}
+.panel-title .badge{font-size:10px;background:var(--accentDim);color:var(--accent);padding:2px 7px;border-radius:10px;font-weight:600}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 14px;border:1px solid var(--border);border-radius:6px;background:var(--bg3);color:var(--text);font-family:var(--sans);font-size:12px;font-weight:500;cursor:pointer;transition:all .15s;white-space:nowrap}
+.btn:hover{background:var(--bg4);border-color:var(--border2)}
+.btn-primary{background:var(--accent);color:#000;border-color:var(--accent);font-weight:600}
+.btn-primary:hover{background:var(--accent2)}
+.btn-sm{padding:4px 10px;font-size:11px}
+.btn-danger{border-color:rgba(255,64,96,.3);color:var(--danger)}
+.btn-danger:hover{background:rgba(255,64,96,.15)}
+.btn-row{display:flex;gap:6px;flex-wrap:wrap}
+
+/* --- 修复后的文件拖放区 --- */
+.file-zone{border:2px dashed var(--border);border-radius:8px;padding:20px;text-align:center;cursor:pointer;transition:all .2s;min-height:100px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.file-zone:hover,.file-zone.dragover{border-color:var(--accent);background:var(--accentDim)}
+.file-zone .icon{font-size:28px;margin-bottom:6px}
+.file-zone .label{font-size:12px;color:var(--text2)}
+.file-zone .filename{font-family:var(--mono);font-size:11px;color:var(--accent);margin-top:6px;word-break:break-all}
+
+.param-row{margin-bottom:10px}
+.param-row .param-header{display:flex;align-items:center;gap:8px;margin-bottom:2px}
+.param-row .param-header label{flex:0 0 85px;font-size:12px;color:var(--text);font-weight:500}
+.param-row .param-header input[type=range]{flex:1;-webkit-appearance:none;height:4px;background:var(--bg4);border-radius:2px;outline:none}
+.param-row .param-header input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--accent);cursor:pointer;border:2px solid var(--bg2)}
+.param-row .param-header .val{flex:0 0 50px;text-align:right;font-family:var(--mono);font-size:11px;color:var(--accent)}
+.param-desc{font-size:10px;color:var(--text3);margin-left:93px;margin-top:1px;line-height:1.4}
+#bone-list{flex:1;overflow-y:auto;padding:8px;min-height:120px}
+#bone-list::-webkit-scrollbar{width:5px}
+#bone-list::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+.bone-item{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:4px;cursor:pointer;font-size:12px;transition:background .1s;user-select:none}
+.bone-item:hover{background:var(--bg3)}
+.bone-item.in-chain{background:var(--ribbonDim)}
+.bone-item .indent{flex:0 0 var(--indent,0px)}
+.bone-item .dot{width:8px;height:8px;border-radius:50%;border:2px solid var(--border2);flex-shrink:0;transition:all .15s}
+.bone-item.in-chain .dot{background:var(--ribbon);border-color:var(--ribbon)}
+.bone-item .name{flex:1;font-family:var(--mono);font-size:11px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bone-item .chain-badge{font-size:9px;padding:1px 5px;border-radius:3px;background:var(--ribbon);color:#000;font-weight:700}
+.ribbon-group{background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin-bottom:6px}
+.ribbon-group .rg-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+.ribbon-group .rg-title{font-size:11px;font-weight:600;color:var(--ribbon)}
+.ribbon-group .rg-bones{font-family:var(--mono);font-size:10px;color:var(--text2);line-height:1.5}
+.playback-btn{width:32px;height:32px;border-radius:50%;border:1px solid var(--border);background:var(--bg3);color:var(--text);font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .15s}
+.playback-btn:hover{background:var(--accent);color:#000;border-color:var(--accent)}
+.time-display{font-family:var(--mono);font-size:12px;color:var(--text2);min-width:100px}
+.speed-select{background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:4px 8px;border-radius:4px;font-family:var(--mono);font-size:11px;cursor:pointer}
+.toggle-row{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text2);cursor:pointer;user-select:none}
+.toggle-row input[type=checkbox]{accent-color:var(--accent);cursor:pointer}
+#timeline-bar{flex:1;height:6px;background:var(--bg4);border-radius:3px;cursor:pointer;position:relative}
+#timeline-fill{height:100%;background:var(--accent);border-radius:3px;pointer-events:none}
+#timeline-handle{position:absolute;top:50%;width:14px;height:14px;border-radius:50%;background:var(--accent);border:2px solid var(--bg2);transform:translate(-50%,-50%);pointer-events:none}
+select.anim-select{background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:5px 8px;border-radius:4px;font-size:12px;font-family:var(--sans);cursor:pointer;width:100%}
+select.anim-select option{background:var(--bg2)}
+.status-bar{position:absolute;bottom:12px;left:12px;background:rgba(12,12,20,.88);border:1px solid var(--border);border-radius:6px;padding:6px 12px;font-size:11px;color:var(--text2);display:flex;gap:16px;backdrop-filter:blur(8px)}
+.status-bar span{display:flex;align-items:center;gap:4px}
+.dot-ok{width:6px;height:6px;border-radius:50%;background:var(--success)}
+.dot-warn{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.dot-err{width:6px;height:6px;border-radius:50%;background:var(--danger)}
+#debug-panel{position:absolute;top:8px;right:8px;background:rgba(12,12,20,.92);border:1px solid var(--border);border-radius:8px;padding:12px;font-family:var(--mono);font-size:10px;color:var(--text2);max-width:460px;max-height:50vh;overflow-y:auto;backdrop-filter:blur(10px);z-index:10;line-height:1.6;display:none}
+#debug-panel::-webkit-scrollbar{width:4px}
+#debug-panel::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.dt{color:var(--accent);font-weight:700;font-size:11px;margin:6px 0 2px}
+.dl{color:var(--text2)}.dw{color:var(--accent)}.de{color:var(--danger)}.dk{color:var(--success)}.dd{color:var(--ribbon);word-break:break-all}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="sidebar">
+    <div class="panel">
+      <div class="panel-title">文件</div>
+      <!-- 修复: file-zone 不再嵌套 input，改用独立隐藏 input -->
+      <div class="file-zone" id="file-zone">
+        <div class="icon">📂</div>
+        <div class="label">点击或拖拽导入 Spine JSON</div>
+        <div class="filename" id="filename-display" style="display:none"></div>
+      </div>
+      <input type="file" id="file-input" accept=".json" style="display:none">
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+        <div style="font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.1em;white-space:nowrap">版本</div>
+        <select class="speed-select" id="spine-version" style="flex:0 0 auto">
+          <option value="auto" selected>自动检测</option>
+          <option value="3">Spine 3.x</option>
+          <option value="4">Spine 4.x</option>
+        </select>
+      </div>
+      <div style="margin-top:8px">
+        <div class="panel-title" style="margin-bottom:6px">动画选择</div>
+        <select class="anim-select" id="anim-select" disabled><option>-- 请先导入 --</option></select>
+      </div>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn btn-primary" id="btn-simulate" disabled>⚡ 解算预览</button>
+        <button class="btn" id="btn-export" disabled>💾 导出 JSON</button>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">飘带组 <span class="badge" id="chain-count">0</span></div>
+      <div id="ribbon-groups"></div>
+      <div class="btn-row">
+        <button class="btn btn-sm" id="btn-add-chain" disabled>+ 新建组</button>
+        <button class="btn btn-sm btn-danger" id="btn-clear-chains" disabled>清空</button>
+      </div>
+      <div style="margin-top:6px;font-size:11px;color:var(--text3)" id="chain-hint">选择飘带骨骼链（不含驱动骨骼，从第一节子骨骼开始选）</div>
+    </div>
+    <div class="panel" style="border-bottom:none;padding-bottom:6px">
+      <div class="panel-title">物理参数</div>
+      <div class="param-row">
+        <div class="param-header"><label>摆动</label><input type="range" id="p-inertia" min="0" max="100" value="50" step="1"><span class="val" id="v-inertia">50</span></div>
+        <div class="param-desc">摆动滞后系数。0=完全跟随动画，100=始终滞后在前一位置，值越大飘带越软越拖尾</div>
+      </div>
+      <div class="param-row">
+        <div class="param-header"><label>惯性</label><input type="range" id="p-strength" min="0" max="200" value="80" step="1"><span class="val" id="v-strength">80</span></div>
+        <div class="param-desc">速度超调强度。骨骼运动速度 → 惯性超调偏移的映射系数，越大摆动越夸张越有弹性感</div>
+      </div>
+      <div class="param-row">
+        <div class="param-header"><label>阻尼</label><input type="range" id="p-damping" min="0" max="100" value="50" step="1"><span class="val" id="v-damping">50</span></div>
+        <div class="param-desc">阻尼比 ζ(0~1)。0=无阻尼(持续摆动不衰减)，50=中等阻尼(数周期后衰减)，100=临界阻尼(最快回归无振荡)，默认50</div>
+      </div>
+      <div class="param-row">
+        <div class="param-header"><label>回复</label><input type="range" id="p-mass" min="1" max="100" value="10" step="1"><span class="val" id="v-mass">10</span></div>
+        <div class="param-desc">惯性超调回复速度。越大惯性偏移消退越快骨骼回正越迅速，越小惯性持续越久产生更长的拖尾摆动</div>
+      </div>
+      <div class="param-row">
+        <div class="param-header"><label>风力</label><input type="range" id="p-wind" min="-500" max="500" value="0" step="5"><span class="val" id="v-wind">0</span></div>
+        <div class="param-desc">沿世界 X 轴恒定力投影到骨骼局部坐标。正值向右</div>
+      </div>
+      <div class="param-row">
+        <div class="param-header"><label>重力</label><input type="range" id="p-gravity" min="-500" max="500" value="0" step="5"><span class="val" id="v-gravity">0</span></div>
+        <div class="param-desc">沿世界 Y 轴恒定力。正值向下，负值向上（Spine坐标系Y上正）</div>
+      </div>
+      <div class="param-row">
+        <div class="param-header"><label>混合</label><input type="range" id="p-mix" min="0" max="100" value="100" step="1"><span class="val" id="v-mix">100</span></div>
+        <div class="param-desc">物理偏移混合比例。100=完全物理，0=无物理效果（可做淡入淡出）</div>
+      </div>
+      <div class="param-row">
+        <div class="param-header"><label>深度衰减</label><input type="range" id="p-depth-decay" min="0" max="100" value="70" step="1"><span class="val" id="v-depth-decay">70</span></div>
+        <div class="param-desc">链深度衰减系数。0=仅根骨骼响应，100=全链均匀。默认70（depth1=70%, depth2=49%, depth3=34%）</div>
+      </div>
+      <div class="panel-title" style="margin-top:10px">解算设置</div>
+      <div class="param-row">
+        <div class="param-header"><label>解算帧率</label><input type="range" id="p-fps" min="15" max="120" value="20" step="5"><span class="val" id="v-fps">20</span></div>
+        <div class="param-desc">物理模拟子步帧率，建议与动画帧率一致</div>
+      </div>
+      <div class="param-row">
+        <div class="param-header"><label>关键帧间隔</label><input type="range" id="p-keyframe" min="1" max="10" value="2" step="1"><span class="val" id="v-keyframe">2</span></div>
+        <div class="param-desc">导出时每隔N帧写一个关键帧。1=最精确，越大文件越小</div>
+      </div>
+    </div>
+<div class="panel" style="flex:1;display:flex;flex-direction:column;border-bottom:none;padding-top:6px">
+      <div class="panel-title">骨骼列表 <span class="badge" id="bone-total">0</span></div>
+      <div id="bone-list"></div>
+    </div>
+  </div>
+  <div id="main">
+    <div id="canvas-wrap">
+      <canvas id="canvas"></canvas>
+      <div id="debug-panel"></div>
+      <div class="status-bar">
+        <span><span class="dot-warn" id="status-dot"></span> <span id="status-text">等待导入</span></span>
+        <span id="status-fps"></span>
+      </div>
+    </div>
+    <div id="timeline">
+      <button class="playback-btn" id="btn-play" disabled>▶</button>
+      <div class="time-display" id="time-display">0.000 / 0.000s</div>
+      <div id="timeline-bar"><div id="timeline-fill" style="width:0%"></div><div id="timeline-handle" style="left:0%"></div></div>
+      <select class="speed-select" id="speed-select">
+        <option value="0.25">0.25×</option>
+        <option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option>
+        <option value="2">2×</option>
+      </select>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════
+//  UTILS
+// ═══════════════════════════════════
+function lerp(a,b,t){return a+(b-a)*t}
+function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v))}
+function deg2rad(d){return d*Math.PI/180}
+function rad2deg(r){return r*180/Math.PI}
+function normalizeAngle(a){while(a>180)a-=360;while(a<-180)a+=360;return a}
+function dist(x1,y1,x2,y2){return Math.hypot(x2-x1,y2-y1)}
+
+function evalCubicBezier(t,x1,y1,x2,y2){
+  var tt=clamp(t,0,1);
+  for(var i=0;i<15;i++){
+    var cx=3*x1,bx=3*(x2-x1)-cx,ax=1-cx-bx;
+    var cy=3*y1,by=3*(y2-y1)-cy,ay=1-cy-by;
+    var tt2=tt*tt;
+    var fx=(ax*tt2+bx*tt+cx)*tt-tt;
+    if(Math.abs(fx)<1e-8)break;
+    var dx=3*ax*tt2+2*bx*tt+cx;
+    if(Math.abs(dx)<1e-8)break;
+    tt-=fx/dx;tt=clamp(tt,0,1);
+  }
+  var tt2=tt*tt;
+  var cy2=3*y1,by2=3*(y2-y1)-cy2,ay2=1-cy2-by2;
+  return(ay2*tt2+by2*tt+cy2)*tt;
+}
+
+function parseCurve(c){
+  if(!c)return null;
+  if(c==='stepped')return{type:'stepped'};
+  if(Array.isArray(c)&&c.length>=4)return{type:'bezier',x1:c[0],y1:c[1],x2:c[2],y2:c[3]};
+  if(typeof c==='string'){
+    if(c==='linear')return null;
+    var m={ease:[.25,.1,.25,1],easeIn:[.42,0,1,1],easeOut:[0,0,.58,1],easeInOut:[.42,0,.58,1]};
+    if(m[c])return{type:'bezier',x1:m[c][0],y1:m[c][1],x2:m[c][2],y2:m[c][3]};
+  }
+  return null;
+}
+
+function sampleCurve(curve,t){
+  if(!curve)return t;
+  if(curve.type==='stepped')return 0;
+  return evalCubicBezier(t,curve.x1,curve.y1,curve.x2,curve.y2);
+}
+
+// ═══════════════════════════════════
+//  DEBUG
+// ═══════════════════════════════════
+var dbg={
+  el:null,
+  init:function(){this.el=document.getElementById('debug-panel');},
+  clear:function(){if(this.el)this.el.innerHTML='';},
+  t:function(s){if(this.el)this.el.innerHTML+='<div class="dt">'+s+'</div>';},
+  l:function(s){if(this.el)this.el.innerHTML+='<div class="dl">'+s+'</div>';},
+  w:function(s){if(this.el)this.el.innerHTML+='<div class="dw">'+s+'</div>';},
+  e:function(s){if(this.el)this.el.innerHTML+='<div class="de">'+s+'</div>';},
+  k:function(s){if(this.el)this.el.innerHTML+='<div class="dk">'+s+'</div>';},
+  d:function(s){if(this.el)this.el.innerHTML+='<div class="dd">'+s+'</div>';},
+  show:function(){if(this.el)this.el.style.display='block';}
+};
+
+// ═══════════════════════════════════
+//  SPINE PARSER
+//  Spine 坐标系: X右正, Y上正, 逆时针旋转为正
+//  注意: Spine JSON 中 rotation 是相对父骨骼的局部旋转
+// ═══════════════════════════════════
+function SpineParser(json){
+  this.raw=JSON.parse(JSON.stringify(json));
+  this.skeleton=json.skeleton||{};
+  this.version=this.skeleton.spine||this.skeleton.version||'?';
+  dbg.t('解析 Spine JSON');dbg.l('版本: '+this.version);
+
+  // 判断是否为 Spine 4.x（4.x 的 bezier curve 格式完全不同）
+  var vparts=(this.version+'').split('.');
+  // 优先用强制版本标记，否则自动检测
+  if(json._forceV4===true) this.isSpine4=true;
+  else if(json._forceV4===false) this.isSpine4=false;
+  else this.isSpine4 = parseInt(vparts[0]||'0') >= 4;
+  dbg.l('Spine 4.x 格式: ' + this.isSpine4);
+
+  this.bones=[];this.boneMap={};
+  for(var i=0;i<(json.bones||[]).length;i++){
+    var b=json.bones[i];
+    var bone={
+      name:b.name, parent:b.parent||null, length:b.length||0,
+      x:b.x||0, y:b.y||0, rotation:b.rotation||0,
+      scaleX:b.scaleX!=null?b.scaleX:1, scaleY:b.scaleY!=null?b.scaleY:1,
+      // transform 模式（Spine 4.x）
+      // normal | onlyTranslation | noRotationOrReflection | noScale | noScaleOrReflection
+      transformMode: b.transform||'normal'
+    };
+    this.bones.push(bone);this.boneMap[bone.name]=bone;
+  }
+  dbg.l('骨骼数: '+this.bones.length);
+
+  this.animations={};this.animNames=[];
+  var self=this;
+
+  for(var animName in (json.animations||{})){
+    var rawAnim=json.animations[animName];
+    var rawBones=rawAnim.bones||{};
+    var boneAnims={};var maxTime=0;
+
+    for(var bname in rawBones){
+      var rawData=rawBones[bname];
+      var bone2=this.boneMap[bname];
+      var baseX=bone2?bone2.x:0, baseY=bone2?bone2.y:0;
+      var baseRot=bone2?bone2.rotation:0;
+      var baseSX=bone2?bone2.scaleX:1, baseSY=bone2?bone2.scaleY:1;
+
+      if(!Array.isArray(rawData)&&rawData&&typeof rawData==='object'){
+        var rotKfs  = rawData.rotate   ||[];
+        var trKfs   = rawData.translate||[];
+        var scKfs   = rawData.scale    ||[];
+
+        // 收集所有时间点
+        var timeSet={};timeSet[0]=true;
+        var collectTimes=function(kfs){
+          for(var j=0;j<kfs.length;j++){var t=kfs[j].time!=null?kfs[j].time:0;if(t>maxTime)maxTime=t;timeSet[t]=true;}
+        };
+        collectTimes(rotKfs);collectTimes(trKfs);collectTimes(scKfs);
+        var allTimes=[];for(var k in timeSet)allTimes.push(Number(k));
+        allTimes.sort(function(a,b){return a-b;});
+
+        var isV4=self.isSpine4;
+
+        // ── Spine 4.x bezier 插值 ──
+        // curve = [cx1_time, cy1_val, cx2_time, cy2_val]（实际时间/值坐标）
+        function bezier4x(t, t1,v1, cx1,cy1, cx2,cy2, t2,v2){
+          if(t<=t1)return v1;if(t>=t2)return v2;
+          var lo=0,hi=1,u=0.5;
+          for(var ii=0;ii<20;ii++){
+            var bx=(1-u)*(1-u)*(1-u)*t1+3*(1-u)*(1-u)*u*cx1+3*(1-u)*u*u*cx2+u*u*u*t2;
+            if(Math.abs(bx-t)<1e-6)break;
+            if(bx<t)lo=u;else hi=u;u=(lo+hi)*0.5;
+          }
+          return (1-u)*(1-u)*(1-u)*v1+3*(1-u)*(1-u)*u*cy1+3*(1-u)*u*u*cy2+u*u*u*v2;
+        }
+
+        // ── Spine 3.8 bezier 插值 ──
+        // curve = [cx1_norm, cy1_norm, cx2_norm, cy2_norm]（0~1归一化）
+        function bezier3x(normT, cx1,cy1,cx2,cy2){
+          var lo=0,hi=1,u=0.5;
+          for(var ii=0;ii<15;ii++){
+            var bx=3*(1-u)*(1-u)*u*cx1+3*(1-u)*u*u*cx2+u*u*u;
+            if(Math.abs(bx-normT)<1e-7)break;
+            if(bx<normT)lo=u;else hi=u;u=(lo+hi)*0.5;
+          }
+          return 3*(1-u)*(1-u)*u*cy1+3*(1-u)*u*u*cy2+u*u*u;
+        }
+
+        // ── 通用：在两个关键帧之间插值 ──
+        // Spine 4.x: value 字段，curve 是时间-值贝塞尔
+        // Spine 3.8: angle/x/y 字段，curve 是归一化贝塞尔
+        function interpBetween(t, kfA, kfB, field, defaultVal){
+          var tA=kfA.time!=null?kfA.time:0;
+          var tB=kfB.time!=null?kfB.time:0;
+          var vA=kfA[field]!=null?kfA[field]:defaultVal;
+          var vB=kfB[field]!=null?kfB[field]:defaultVal;
+
+          if(t<=tA)return vA;if(t>=tB)return vB;
+          var curve=kfA.curve;
+
+          if(!curve||curve==='linear'||curve==='linear'){
+            return vA+(vB-vA)*((t-tA)/(tB-tA));
+          }
+          if(curve==='stepped'){return vA;}
+
+          if(Array.isArray(curve)&&curve.length>=4){
+            if(isV4){
+              // Spine 4.x: cx1=curve[0](time), cy1=curve[1](val), cx2=curve[2](time), cy2=curve[3](val)
+              return bezier4x(t, tA,vA, curve[0],curve[1], curve[2],curve[3], tB,vB);
+            }else{
+              // Spine 3.8: 归一化贝塞尔
+              var normT=(t-tA)/(tB-tA);
+              var normV=bezier3x(normT, curve[0],curve[1], curve[2],curve[3]);
+              return vA+(vB-vA)*normV;
+            }
+          }
+          // named curves (3.8)
+          if(typeof curve==='string'){
+            var namedCurves={ease:[.25,.1,.25,1],easeIn:[.42,0,1,1],easeOut:[0,0,.58,1],easeInOut:[.42,0,.58,1]};
+            if(namedCurves[curve]){
+              var c=namedCurves[curve];
+              var normT2=(t-tA)/(tB-tA);
+              return vA+(vB-vA)*bezier3x(normT2,c[0],c[1],c[2],c[3]);
+            }
+          }
+          return vA+(vB-vA)*((t-tA)/(tB-tA));
+        }
+
+        // Spine 4.x: rotate 用 "value"，Spine 3.8: 用 "angle"
+        var rotField = isV4 ? 'value' : 'angle';
+
+        function interpKfsAt(kfs, time, field, defaultDelta){
+          if(!kfs||kfs.length===0)return defaultDelta;
+          // 找前后帧
+          var b4=kfs[0], af=kfs[kfs.length-1];
+          for(var j=0;j<kfs.length;j++){
+            var kt=kfs[j].time!=null?kfs[j].time:0;
+            if(kt<=time)b4=kfs[j];
+            if(kt>time){af=kfs[j];break;}
+          }
+          if(b4===af){return b4[field]!=null?b4[field]:defaultDelta;}
+          return interpBetween(time, b4, af, field, defaultDelta);
+        }
+
+        function interpXY(kfs, time, xField, yField, defX, defY){
+          if(!kfs||kfs.length===0)return{x:defX,y:defY};
+          var b4=kfs[0], af=kfs[kfs.length-1];
+          for(var j=0;j<kfs.length;j++){
+            var kt=kfs[j].time!=null?kfs[j].time:0;
+            if(kt<=time)b4=kfs[j];
+            if(kt>time){af=kfs[j];break;}
+          }
+          if(b4===af){return{x:b4[xField]!=null?b4[xField]:defX, y:b4[yField]!=null?b4[yField]:defY};}
+          // 注意：Spine 4.x 的 translate curve 分别对 x/y 各自有 bezier 控制点
+          // curve=[cx1x,cy1x,cx2x,cy2x, cx1y,cy1y,cx2y,cy2y] (8个值) 或 [4个值共用]
+          var curve=b4.curve;
+          var tA=b4.time!=null?b4.time:0, tB=af.time!=null?af.time:0;
+          var vxA=b4[xField]!=null?b4[xField]:defX, vxB=af[xField]!=null?af[xField]:defX;
+          var vyA=b4[yField]!=null?b4[yField]:defY, vyB=af[yField]!=null?af[yField]:defY;
+          var rx, ry;
+          if(!curve||curve==='linear'){
+            var lt=(time-tA)/(tB-tA);
+            rx=vxA+(vxB-vxA)*lt; ry=vyA+(vyB-vyA)*lt;
+          } else if(curve==='stepped'){
+            rx=vxA; ry=vyA;
+          } else if(Array.isArray(curve)){
+            if(isV4&&curve.length>=8){
+              // 8个控制点：前4给x，后4给y
+              rx=bezier4x(time,tA,vxA,curve[0],curve[1],curve[2],curve[3],tB,vxB);
+              ry=bezier4x(time,tA,vyA,curve[4],curve[5],curve[6],curve[7],tB,vyB);
+            } else if(isV4&&curve.length>=4){
+              rx=bezier4x(time,tA,vxA,curve[0],curve[1],curve[2],curve[3],tB,vxB);
+              ry=bezier4x(time,tA,vyA,curve[0],curve[1],curve[2],curve[3],tB,vyB);
+            } else {
+              var normT=(time-tA)/(tB-tA);
+              var cxNorm=bezier3x(normT,curve[0],curve[1],curve[2],curve[3]);
+              rx=vxA+(vxB-vxA)*cxNorm; ry=vyA+(vyB-vyA)*cxNorm;
+            }
+          } else { var lt2=(time-tA)/(tB-tA);rx=vxA+(vxB-vxA)*lt2;ry=vyA+(vyB-vyA)*lt2; }
+          return{x:rx,y:ry};
+        }
+
+        // 合并所有关键帧
+        var merged=[];
+        for(var mi=0;mi<allTimes.length;mi++){
+          var mt=allTimes[mi];
+          var rotDelta = interpKfsAt(rotKfs, mt, rotField, 0);
+          var tr = interpXY(trKfs, mt, 'x', 'y', 0, 0);
+          var sc = interpXY(scKfs, mt, 'x', 'y', 1, 1);
+          merged.push({time:mt,
+            rotation: baseRot+rotDelta,
+            x: baseX+tr.x, y: baseY+tr.y,
+            scaleX: baseSX*sc.x, scaleY: baseSY*sc.y,
+            curve:null});
+        }
+        boneAnims[bname]=merged;
+
+      } else if(Array.isArray(rawData)){
+        // 旧式数组格式（Spine 3.x旧版）
+        var kfs=[];
+        for(var ki=0;ki<rawData.length;ki++){
+          var k=rawData[ki];
+          var t=k.time||0;if(t>maxTime)maxTime=t;
+          kfs.push({time:t,
+            rotation:k.rotation!=null?k.rotation:baseRot,
+            x:k.x!=null?k.x:baseX, y:k.y!=null?k.y:baseY,
+            scaleX:k.scaleX!=null?k.scaleX:baseSX, scaleY:k.scaleY!=null?k.scaleY:baseSY,
+            curve:k.curve?parseCurve(k.curve):null});
+        }
+        kfs.sort(function(a,b){return a.time-b.time;});
+        boneAnims[bname]=kfs;
+      }
+    }
+
+    var duration=rawAnim.duration||0;
+    if(duration<=0&&maxTime>0)duration=maxTime;
+    if(duration<=0)duration=1;
+    this.animations[animName]={duration:duration,bones:boneAnims};
+    this.animNames.push(animName);
+  }
+
+  if(this.animNames.length===0){
+    this.animations['(static)']={duration:1,bones:{}};
+    this.animNames.push('(static)');
+  }
+  dbg.k('完成: '+this.bones.length+'骨骼 '+this.animNames.length+'动画');
+}
+
+SpineParser.prototype.getChildren=function(name){
+  var r=[];for(var i=0;i<this.bones.length;i++)if(this.bones[i].parent===name)r.push(this.bones[i]);return r;
+};
+
+SpineParser.prototype.sampleBone=function(boneName,animName,time){
+  var bone=this.boneMap[boneName];
+  if(!bone)return{x:0,y:0,rotation:0,scaleX:1,scaleY:1};
+  var x=bone.x,y=bone.y,rot=bone.rotation,sx=bone.scaleX,sy=bone.scaleY;
+  var anim=this.animations[animName];
+  if(!anim)return{x:x,y:y,rotation:rot,scaleX:sx,scaleY:sy};
+  var kfs=anim.bones[boneName];
+  if(!kfs||kfs.length===0)return{x:x,y:y,rotation:rot,scaleX:sx,scaleY:sy};
+  var t=Math.max(0,Math.min(time,anim.duration));
+  if(kfs.length===1){
+    var k=kfs[0];
+    return{x:k.x!=null?k.x:x,y:k.y!=null?k.y:y,rotation:k.rotation!=null?k.rotation:rot,
+      scaleX:k.scaleX!=null?k.scaleX:sx,scaleY:k.scaleY!=null?k.scaleY:sy};
+  }
+  // 找前后帧（merged后的kfs，curve已在parse阶段处理，这里只做线性）
+  var b4=kfs[0],aft=kfs[kfs.length-1];
+  for(var i=0;i<kfs.length;i++){
+    var kt=kfs[i].time!=null?kfs[i].time:0;
+    if(kt<=t)b4=kfs[i];
+    if(kt>t){aft=kfs[i];break;}
+  }
+  if(b4===aft||Math.abs((b4.time||0)-(aft.time||0))<1e-7){
+    return{x:b4.x!=null?b4.x:x,y:b4.y!=null?b4.y:y,
+      rotation:b4.rotation!=null?b4.rotation:rot,
+      scaleX:b4.scaleX!=null?b4.scaleX:sx,scaleY:b4.scaleY!=null?b4.scaleY:sy};
+  }
+  var lt=(t-(b4.time||0))/((aft.time||0)-(b4.time||0));
+  lt=Math.max(0,Math.min(1,lt));
+  function lrp(a,b,t){return a+(b-a)*t;}
+  return{
+    x:    lrp(b4.x!=null?b4.x:x,       aft.x!=null?aft.x:x,       lt),
+    y:    lrp(b4.y!=null?b4.y:y,       aft.y!=null?aft.y:y,       lt),
+    rotation:lrp(b4.rotation!=null?b4.rotation:rot, aft.rotation!=null?aft.rotation:rot, lt),
+    scaleX:  lrp(b4.scaleX!=null?b4.scaleX:sx, aft.scaleX!=null?aft.scaleX:sx, lt),
+    scaleY:  lrp(b4.scaleY!=null?b4.scaleY:sy, aft.scaleY!=null?aft.scaleY:sy, lt)
+  };
+};
+
+
+// ═══════════════════════════════════
+//  FORWARD KINEMATICS
+//  Spine 标准坐标系: X右正, Y上正, 逆时针旋转为正
+//  骨骼端点: (cos θ, sin θ) × length  (数学标准)
+//  子骨骼变换: 父坐标系下 local(x,y) 经父旋转后叠加
+//
+//  旋转矩阵 (标准数学, 逆时针):
+//    X' =  x·cosθ - y·sinθ
+//    Y' =  x·sinθ + y·cosθ
+// ═══════════════════════════════════
+function computeFK(parser,animName,time){
+  var result={};
+  for(var i=0;i<parser.bones.length;i++){
+    var bone=parser.bones[i];
+    var local=parser.sampleBone(bone.name,animName,time);
+    var tm=bone.transformMode||'normal';
+
+    if(!bone.parent){
+      result[bone.name]={wX:local.x,wY:local.y,wRot:local.rotation,
+        wSX:local.scaleX,wSY:local.scaleY,length:bone.length};
+    }else{
+      var p=result[bone.parent];
+      if(!p)continue;
+
+      // transform mode 控制继承哪些变换
+      var inheritRot   = (tm==='normal'||tm==='noScale'||tm==='noScaleOrReflection');
+      var inheritScale = (tm==='normal'||tm==='noRotationOrReflection');
+
+      // 父骨骼的旋转（用于变换局部坐标）
+      var pRot = inheritRot ? p.wRot : 0;
+      var pr=deg2rad(pRot), c=Math.cos(pr), s=Math.sin(pr);
+
+      // 父骨骼的缩放（应用到局部位置）
+      var pSX = inheritScale ? p.wSX : 1;
+      var pSY = inheritScale ? p.wSY : 1;
+
+      // 局部位置经父旋转变换（Spine 标准：Y上正，逆时针）
+      var wx = p.wX + (local.x*pSX)*c - (local.y*pSY)*s;
+      var wy = p.wY + (local.x*pSX)*s + (local.y*pSY)*c;
+
+      // 世界旋转
+      var wRot = inheritRot ? p.wRot + local.rotation : local.rotation;
+      // 世界缩放
+      var wSX = inheritScale ? p.wSX * local.scaleX : local.scaleX;
+      var wSY = inheritScale ? p.wSY * local.scaleY : local.scaleY;
+
+      result[bone.name]={wX:wx,wY:wy,wRot:wRot,wSX:wSX,wSY:wSY,length:bone.length};
+    }
+  }
+  return result;
+}
+
+// ═══════════════════════════════════
+//  RENDERER
+//  Spine 坐标系 (Y上正) → Canvas 屏幕坐标系 (Y下正)
+//  变换: screenY = centerY - spineY * zoom
+// ═══════════════════════════════════
+function Renderer(cvs){
+  this.cvs=cvs;this.ctx=cvs.getContext('2d');
+  this.camX=0;this.camY=0;this.zoom=1;
+  this.drag=false;this.lx=0;this.ly=0;
+  var self=this;
+  cvs.addEventListener('mousedown',function(e){
+    if(e.button===1||e.button===2||(e.button===0&&(e.shiftKey||e.ctrlKey))){
+      self.drag=true;self.lx=e.clientX;self.ly=e.clientY;e.preventDefault();
+    }
+  });
+  window.addEventListener('mousemove',function(e){
+    if(!self.drag)return;
+    self.camX+=(e.clientX-self.lx)/self.zoom;
+    self.camY-=(e.clientY-self.ly)/self.zoom; // Y轴反转
+    self.lx=e.clientX;self.ly=e.clientY;
+  });
+  window.addEventListener('mouseup',function(){self.drag=false;});
+  cvs.addEventListener('wheel',function(e){
+    e.preventDefault();self.zoom=clamp(self.zoom*(e.deltaY>0?.92:1.08),.01,200);
+  },{passive:false});
+  cvs.addEventListener('contextmenu',function(e){e.preventDefault();});
+}
+
+Renderer.prototype.resize=function(){
+  var p=this.cvs.parentElement.getBoundingClientRect();
+  this.cvs.width=p.width*devicePixelRatio;this.cvs.height=p.height*devicePixelRatio;
+  this.cvs.style.width=p.width+'px';this.cvs.style.height=p.height+'px';
+};
+
+// Spine世界坐标 → Canvas屏幕像素 (Y轴翻转)
+Renderer.prototype.toScreen=function(x,y){
+  return{
+    x: this.cvs.width/2  + (x - this.camX)*this.zoom,
+    y: this.cvs.height/2 - (y - this.camY)*this.zoom  // Y轴翻转
+  };
+};
+
+Renderer.prototype.toWorld=function(sx,sy){
+  return{
+    x:  (sx - this.cvs.width/2 )/this.zoom + this.camX,
+    y: -(sy - this.cvs.height/2)/this.zoom + this.camY  // Y轴翻转
+  };
+};
+
+Renderer.prototype.clear=function(){this.ctx.fillStyle='#0a0a12';this.ctx.fillRect(0,0,this.cvs.width,this.cvs.height);};
+
+Renderer.prototype.drawGrid=function(){
+  var c=this.ctx,w=this.cvs.width,h=this.cvs.height,step=50*this.zoom;
+  if(step<3)return;
+  c.strokeStyle='#151525';c.lineWidth=1;c.beginPath();
+  var ox=((w/2-this.camX*this.zoom)%step+step)%step;
+  var oy=((h/2+this.camY*this.zoom)%step+step)%step;
+  for(var x=ox;x<w;x+=step){c.moveTo(x,0);c.lineTo(x,h);}
+  for(var y=oy;y<h;y+=step){c.moveTo(0,y);c.lineTo(w,y);}
+  c.stroke();
+  var o=this.toScreen(0,0);
+  c.strokeStyle='#252545';c.lineWidth=1.5;
+  c.beginPath();c.moveTo(o.x,0);c.lineTo(o.x,h);c.stroke();
+  c.beginPath();c.moveTo(0,o.y);c.lineTo(w,o.y);c.stroke();
+};
+
+Renderer.prototype.drawBone=function(x1,y1,x2,y2,len,col,alpha){
+  var c=this.ctx,d=dist(x1,y1,x2,y2);if(d<1)return;
+  var ang=Math.atan2(y2-y1,x2-x1),bw=Math.max(3,Math.min(16,len*this.zoom*.14));
+  c.save();c.globalAlpha=alpha;c.translate(x1,y1);c.rotate(ang);
+  c.beginPath();c.moveTo(0,-bw*.32);c.lineTo(d*.6,-bw*.5);c.lineTo(d,0);c.lineTo(d*.6,bw*.5);c.lineTo(0,bw*.32);c.closePath();
+  c.fillStyle=col;c.fill();c.restore();
+};
+
+Renderer.prototype.drawJoint=function(x,y,r,col,alpha){
+  var c=this.ctx;c.save();c.globalAlpha=alpha;
+  c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=col;c.fill();c.restore();
+};
+
+Renderer.prototype.drawSkeleton=function(fk,parser,chainSet,mode){
+  var alpha=mode==='ghost'?.18:1;
+  var bCol=mode==='ghost'?'#445566':'#7799bb';
+  var rCol=mode==='ghost'?'#225566':'#00d4ff';
+  var jCol=mode==='ghost'?'#334455':'#88aacc';
+  for(var i=0;i<parser.bones.length;i++){
+    var bone=parser.bones[i];if(!fk[bone.name])continue;
+    var f=fk[bone.name];
+    var p1=this.toScreen(f.wX,f.wY);
+    var ang=deg2rad(f.wRot);
+    // 骨骼端点: Spine Y上正, 所以端点 = (wX + len*cos, wY + len*sin)
+    var ex=f.wX+bone.length*Math.cos(ang);
+    var ey=f.wY+bone.length*Math.sin(ang);
+    var p2=this.toScreen(ex,ey);
+    var isC=!!chainSet[bone.name];
+    this.drawBone(p1.x,p1.y,p2.x,p2.y,bone.length,isC?rCol:bCol,alpha);
+    var jr=Math.max(2,Math.sqrt(this.zoom)*3.5);
+    this.drawJoint(p1.x,p1.y,jr,isC?(mode==='ghost'?'#225566':'#00d4ff'):jCol,alpha);
+    if(bone.length>0&&parser.getChildren(bone.name).length===0){
+      this.drawJoint(p2.x,p2.y,jr*.6,jCol,alpha*.5);
+    }
+  }
+};
+
+Renderer.prototype.drawLabels=function(fk,parser,chainSet){
+  if(this.zoom<.12)return;
+  var c=this.ctx;c.save();
+  var fs=clamp(10*Math.pow(this.zoom,.3),8,14);
+  c.font=fs+'px "JetBrains Mono"';c.textAlign='left';c.textBaseline='bottom';
+  for(var i=0;i<parser.bones.length;i++){
+    var bone=parser.bones[i];if(!fk[bone.name]||!chainSet[bone.name])continue;
+    var p=this.toScreen(fk[bone.name].wX,fk[bone.name].wY);
+    c.fillStyle='rgba(0,212,255,.6)';c.fillText(bone.name,p.x+5,p.y-5);
+  }
+  c.restore();
+};
+
+Renderer.prototype.hitTest=function(wx,wy,fk,parser){
+  var best=null,bd=Infinity;
+  for(var i=0;i<parser.bones.length;i++){
+    var bone=parser.bones[i];if(!fk[bone.name])continue;
+    var f=fk[bone.name],a=deg2rad(f.wRot);
+    var p2x=f.wX+bone.length*Math.cos(a),p2y=f.wY+bone.length*Math.sin(a);
+    var dx=p2x-f.wX,dy=p2y-f.wY,l2=dx*dx+dy*dy;
+    var t=l2>0?clamp(((wx-f.wX)*dx+(wy-f.wY)*dy)/l2,0,1):0;
+    var d=dist(wx,wy,f.wX+t*dx,f.wY+t*dy);
+    if(d<Math.max(15/this.zoom,6)&&d<bd){bd=d;best=bone.name;}
+  }
+  return best;
+};
+
+// ════════════════════════════════════════════════════════
+//  RIBBON SOLVER 2D  — 基于 SpringMax 原理的 Lerp 飘带解算器
+//
+//  核心架构（源自 SpringMax 技术文档）：
+//    所有效果都是对"目标端点位置"的偏移操作，偏移量简单叠加，
+//    然后通过 Look At 约束（2D中即 atan2）计算骨骼旋转。
+//
+//  【状态模型】（每骨骼, 跨帧持久）
+//    prevConWX/Y    - 上一帧约束后端点世界位置（用于 Swing 摆动插值）
+//    prevAnimWX/Y   - 上一帧纯动画端点世界位置（用于计算速度）
+//    inerOffX/Y     - 累积惯性超调偏移量（每帧衰减回复）
+//
+//  【参数映射】
+//    swing    摆动   [0-100]   滞后/跟随系数。0=紧跟动画, 100=停在前一位置
+//    inertia  惯性   [0-200]   速度超调强度。运动越快偏移越大
+//    damping  阻尼   [0-100]   振荡抑制。越高摆动衰减越快
+//    recovery 回复   [1-100]   惯性超调回复速度。越高回复越快
+//    wind     风力   [-500,500] 风的世界X轴常量力
+//    gravity  重力   [-500,500] 重力世界Y轴常量力（正值向下）
+//    mix      混合   [0-100]   LookAt结果与动画旋转的混合比
+//    depthDecay 衰减 [0-100]   链深度衰减系数。深度N次方
+//    fps      帧率   [15-120]  物理子步帧率
+//
+//  【每子步算法（骨骼按链顺序, 父→子）】
+//    ① 骨骼基点: 父骨骼约束后世界变换 + FK到本骨骼（链根=驱动骨骼FK）
+//    ② 动画端点: basePos + direction(animWorldRot) * bone.length
+//    ③ Swing 摆动偏移: targetTip += (prevTip - animTip) * swing × depthDecay^depth
+//    ④ Inertia 惯性偏移: velocity→超调累积→衰减回复
+//    ⑤ Wind/Gravity: 方向偏移, depthDecay 衰减
+//    ⑥ LookAt: constrainedRot = atan2(targetTip.y-basePos.y, targetTip.x-basePos.x)
+//    ⑦ Mix: finalRot = animRot + (constrainedRot - animRot) × mix
+//    ⑧ 传播: 父约束后旋转 → 子骨骼基点
+// ════════════════════════════════════════════════════════
+var RibbonSolver={
+  simulate:function(parser,animName,chains,params){
+    var anim=parser.animations[animName];
+    if(!anim||anim.duration<=0)return null;
+
+    var fps      = params.fps||20;
+    var dt       = 1/fps;
+    var swing    = (params.swing  !=null?params.swing  :50)/100;
+    var inertia  = (params.inertia!=null?params.inertia :80)/100;
+    var zeta     = (params.damping!=null?params.damping:50)/100;
+    var recovery = (params.recovery!=null?params.recovery:10)/100;
+    var mix      = (params.mix    !=null?params.mix    :100)/100;
+    var wind     = params.wind    !=null?params.wind    :0;
+    var gravity  = params.gravity !=null?params.gravity :0;
+    var depthDecay= (params.depthDecay!=null?params.depthDecay:70)/100;
+    var totalFrames = Math.ceil(anim.duration*fps);
+    var windFreq = 3.0;
+
+    // ── 初始化：每骨骼持久状态 ──
+    var boneStates={};
+    var fk0=computeFK(parser,animName,0);
+    for(var ci=0;ci<chains.length;ci++){
+      var chain=chains[ci];
+      for(var i=0;i<chain.length;i++){
+        var bn=chain[i];
+        var bone=parser.boneMap[bn];
+        var local=parser.sampleBone(bn,animName,0);
+        var wPos, wRot;
+        if(i===0){
+          var drv=fk0[bone.parent];
+          if(drv){
+            var dr=deg2rad(drv.wRot);
+            wPos={x:drv.wX+local.x*Math.cos(dr)-local.y*Math.sin(dr),
+                  y:drv.wY+local.x*Math.sin(dr)+local.y*Math.cos(dr)};
+            wRot=drv.wRot;
+          }else{ wPos={x:local.x,y:local.y}; wRot=0; }
+        }else{
+          var pn=chain[i-1];
+          var pfk=fk0[pn];
+          if(pfk){
+            var pr=deg2rad(pfk.wRot);
+            wPos={x:pfk.wX+local.x*Math.cos(pr)-local.y*Math.sin(pr),
+                  y:pfk.wY+local.x*Math.sin(pr)+local.y*Math.cos(pr)};
+            wRot=pfk.wRot;
+          }else{ wPos={x:local.x,y:local.y}; wRot=0; }
+        }
+        var tipAngle=deg2rad(wRot+local.rotation);
+        var tipX=wPos.x+Math.cos(tipAngle)*bone.length;
+        var tipY=wPos.y+Math.sin(tipAngle)*bone.length;
+        boneStates[bn]={
+          prevConWX:tipX, prevConWY:tipY,
+          prevAnimWX:tipX, prevAnimWY:tipY,
+          inerOffX:0, inerOffY:0,
+          depth:i
+        };
+      }
+    }
+
+    function getCW(bn,cur,fu){
+      if(cur[bn])return cur[bn];
+      return fu[bn]||null;
+    }
+
+    var results={};
+    results[0]={};
+    for(var ci=0;ci<chains.length;ci++){
+      var chain=chains[ci];
+      for(var i=0;i<chain.length;i++){
+        var bn=chain[i];
+        var f=fk0[bn]; var l0=parser.sampleBone(bn,animName,0);
+        if(f)results[0][bn]={wX:f.wX,wY:f.wY,wRot:f.wRot,wSX:f.wSX,wSY:f.wSY,_lRot:l0.rotation,_lx:l0.x,_ly:l0.y};
+      }
+    }
+
+    // ── 逐帧解算 ──
+    for(var frame=1;frame<=totalFrames;frame++){
+      var time=frame*dt;
+      var fkU=computeFK(parser,animName,time);
+      results[frame]={};
+
+      for(var ci=0;ci<chains.length;ci++){
+        var chain=chains[ci];
+        // chainFKRot removed (unused)
+
+        for(var i=0;i<chain.length;i++){
+          var bn=chain[i];
+          var bone=parser.boneMap[bn]; if(!bone)continue;
+          var st=boneStates[bn];
+          var local=parser.sampleBone(bn,animName,time);
+          var depthDecayFactor=Math.pow(depthDecay,st.depth);
+
+          // ═══ ① 骨骼基点位置（由父骨骼约束后变换决定） ═══
+          var basePos;
+          var parentWorldRot;
+          if(i===0){
+            var drv=fkU[bone.parent];
+            if(drv){
+              var dr=deg2rad(drv.wRot);
+              basePos={x:drv.wX+local.x*Math.cos(dr)-local.y*Math.sin(dr),
+                       y:drv.wY+local.x*Math.sin(dr)+local.y*Math.cos(dr)};
+              parentWorldRot=drv.wRot;
+            }else{ basePos={x:local.x,y:local.y}; parentWorldRot=0; }
+          }else{
+            var pn=chain[i-1];
+            var pCon=getCW(pn,results[frame],fkU);
+            if(pCon){
+              var pr2=deg2rad(pCon.wRot);
+              basePos={x:pCon.wX+local.x*Math.cos(pr2)-local.y*Math.sin(pr2),
+                       y:pCon.wY+local.x*Math.sin(pr2)+local.y*Math.cos(pr2)};
+              parentWorldRot=pCon.wRot;
+            }else{ basePos={x:local.x,y:local.y}; parentWorldRot=0; }
+          }
+
+          // ═══ ② 动画端点位置 ═══
+          var animWorldRot=parentWorldRot+local.rotation;
+          var animTipX=basePos.x+Math.cos(deg2rad(animWorldRot))*bone.length;
+          var animTipY=basePos.y+Math.sin(deg2rad(animWorldRot))*bone.length;
+
+          // ═══ 目标端点（SpringMax 统一偏移） ═══
+          var targetX=animTipX, targetY=animTipY;
+
+          // ═══ ③ 摆动 Swing（向上一帧约束端点插值） ═══
+          var effectiveSwing=swing*depthDecayFactor;
+          targetX+=(st.prevConWX-animTipX)*effectiveSwing;
+          targetY+=(st.prevConWY-animTipY)*effectiveSwing;
+
+          // ═══ ④ 惯性 Inertia（速度超调 + 阻尼 + 衰减回复） ═══
+          var velX=(animTipX-st.prevAnimWX)/dt;
+          var velY=(animTipY-st.prevAnimWY)/dt;
+          st.inerOffX+=velX*inertia*depthDecayFactor*dt;
+          st.inerOffY+=velY*inertia*depthDecayFactor*dt;
+          var dampCoeff=zeta*2;
+          st.inerOffX*=Math.max(0,1-dampCoeff*dt);
+          st.inerOffY*=Math.max(0,1-dampCoeff*dt);
+          var recFact=Math.max(0,1-recovery*dt);
+          st.inerOffX*=recFact;
+          st.inerOffY*=recFact;
+          targetX+=st.inerOffX;
+          targetY+=st.inerOffY;
+
+          // ═══ ⑤ 风力 Wind（方向性偏移 + Sin 波动） ═══
+          if(wind!==0){
+            var windPhase=Math.sin(time*windFreq+st.depth*1.5);
+            targetX+=wind*dt*depthDecayFactor*(0.5+0.5*windPhase);
+          }
+
+          // ═══ ⑥ 重力 Gravity ═══
+          if(gravity!==0) targetY+=gravity*dt*depthDecayFactor;
+
+          // ═══ ⑦ Look At（2D 瞄准约束 = atan2） ═══
+          var dx=targetX-basePos.x;
+          var dy=targetY-basePos.y;
+          var constrainedRot=Math.atan2(dy,dx);
+          var constrainedRotDeg=rad2deg(constrainedRot);
+
+          // ═══ ⑧ Mix 混合 ═══
+          var physicsOffsetDeg=normalizeAngle(constrainedRotDeg-animWorldRot)*mix;
+          var finalRot=animWorldRot+physicsOffsetDeg;
+          var constrainedLocalRot=local.rotation+physicsOffsetDeg;
+
+          // ═══ ⑨ 约束后端点 + 世界变换 ═══
+          var finalRad=deg2rad(finalRot);
+          var conTipX=basePos.x+Math.cos(finalRad)*bone.length;
+          var conTipY=basePos.y+Math.sin(finalRad)*bone.length;
+
+          // 直接存储基点和世界旋转（finalRot 已包含父+物理偏移，避免重复累加）
+          results[frame][bn]={wX:basePos.x,wY:basePos.y,wRot:finalRot,wSX:local.scaleX,wSY:local.scaleY,_lRot:constrainedLocalRot,_lx:bone.x,_ly:bone.y};
+
+          // ═══ ⑩ 更新状态供下一帧使用 ═══
+          st.prevConWX=conTipX;
+          st.prevConWY=conTipY;
+          st.prevAnimWX=animTipX;
+          st.prevAnimWY=animTipY;
+        }
+      }
+    }
+    return{results:results,boneStates:boneStates,totalFrames:totalFrames,fps:fps,duration:anim.duration};
+  }
+};
+
+// ═══════════════════════════════════
+//  APP
+// ═══════════════════════════════════
+function App(){
+  this.parser=null;this.chains=[];this.currentChain=[];
+  this.previewData=null;this.animName='';this.time=0;
+  this.isPlaying=true;this.playSpeed=1;this.lastTick=0;this.mode='original';
+  this.params={swing:50,inertia:80,damping:50,recovery:10,wind:0,gravity:0,mix:100,fps:20,keyframeSpacing:2,depthDecay:70};
+  dbg.init();
+  this.cvs=document.getElementById('canvas');
+  this.R=new Renderer(this.cvs);this.R.resize();
+  var self=this;
+  window.addEventListener('resize',function(){self.R.resize();self._render();});
+  this._bindUI();this.lastTick=performance.now();this._loop();
+}
+
+App.prototype._status=function(t,tp){
+  document.getElementById('status-text').textContent=t;
+  document.getElementById('status-dot').className=tp==='ok'?'dot-ok':tp==='err'?'dot-err':'dot-warn';
+};
+
+App.prototype._bindUI=function(){
+  var self=this;
+
+  // ── 修复: file-zone 点击触发隐藏的 input ──
+  var fz=document.getElementById('file-zone');
+  var fi=document.getElementById('file-input');
+
+  fz.addEventListener('click',function(){fi.click();});
+
+  fz.addEventListener('dragover',function(e){e.preventDefault();fz.classList.add('dragover');});
+  fz.addEventListener('dragleave',function(){fz.classList.remove('dragover');});
+  fz.addEventListener('drop',function(e){
+    e.preventDefault();fz.classList.remove('dragover');
+    if(e.dataTransfer.files[0])self._loadFile(e.dataTransfer.files[0]);
+  });
+
+  fi.addEventListener('change',function(e){
+    if(e.target.files[0])self._loadFile(e.target.files[0]);
+    fi.value='';
+  });
+
+  document.getElementById('btn-simulate').onclick=function(){self._simulate();};
+  document.getElementById('btn-export').onclick=function(){self._export();};
+  document.getElementById('btn-add-chain').onclick=function(){self._addChain();};
+  document.getElementById('btn-clear-chains').onclick=function(){self._clearChains();};
+  document.getElementById('btn-play').onclick=function(){self._togglePlay();};
+  document.getElementById('spine-version').onchange=function(e){
+    if(self.parser){
+      var v=e.target.value;
+      if(v==='4') self.parser.isSpine4=true;
+      else if(v==='3') self.parser.isSpine4=false;
+      // 重新解析动画
+      self._reparse();
+    }
+  };
+  document.getElementById('anim-select').onchange=function(e){
+    self.animName=e.target.value;self.time=0;self.previewData=null;self.mode='original';
+    self.isPlaying=true;document.getElementById('btn-play').textContent='⏸';
+    self._centerCam();self._status('动画: '+self.animName,'ok');
+  };
+
+  var pm=[
+    ['p-inertia','swing','v-inertia',function(v){return v;}],
+    ['p-strength','inertia','v-strength',function(v){return v;}],
+    ['p-damping','damping','v-damping',function(v){return v;}],
+    ['p-mass','recovery','v-mass',function(v){return v;}],
+    ['p-wind','wind','v-wind',function(v){return v;}],
+    ['p-gravity','gravity','v-gravity',function(v){return v;}],
+    ['p-mix','mix','v-mix',function(v){return v;}],
+    ['p-fps','fps','v-fps',function(v){return v;}],
+    ['p-keyframe','keyframeSpacing','v-keyframe',function(v){return v;}],
+    ['p-depth-decay','depthDecay','v-depth-decay',function(v){return v;}]
+  ];
+  for(var pi=0;pi<pm.length;pi++){
+    (function(id,key,vid,fmt){
+      var el=document.getElementById(id),vel=document.getElementById(vid);
+      el.oninput=function(){self.params[key]=parseFloat(el.value);vel.textContent=fmt(el.value);};
+    })(pm[pi][0],pm[pi][1],pm[pi][2],pm[pi][3]);
+  }
+
+  document.getElementById('speed-select').onchange=function(e){self.playSpeed=parseFloat(e.target.value);};
+
+  var tbar=document.getElementById('timeline-bar'),scrub=false;
+  function doScrub(e){var r=tbar.getBoundingClientRect();self.time=clamp((e.clientX-r.left)/r.width,0,1)*self._dur();}
+  tbar.addEventListener('mousedown',function(e){scrub=true;doScrub(e);e.stopPropagation();});
+  window.addEventListener('mousemove',function(e){if(scrub)doScrub(e);});
+  window.addEventListener('mouseup',function(){scrub=false;});
+
+  this.cvs.addEventListener('click',function(e){
+    if(!self.parser)return;
+    var rect=self.cvs.getBoundingClientRect();
+    var sx=(e.clientX-rect.left)*devicePixelRatio,sy=(e.clientY-rect.top)*devicePixelRatio;
+    var w=self.R.toWorld(sx,sy),fk=self._fk();if(!fk)return;
+    var hit=self.R.hitTest(w.x,w.y,fk,self.parser);
+    if(hit)self._toggleBone(hit);
+  });
+};
+
+App.prototype._dur=function(){
+  if(this.mode==='simulated'&&this.previewData)return this.previewData.duration;
+  if(this.parser&&this.parser.animations[this.animName])return this.parser.animations[this.animName].duration;
+  return 1;
+};
+
+App.prototype._fk=function(){
+  if(!this.parser)return null;
+  var an=this.animName||this.parser.animNames[0]||'';if(!an)return null;
+  if(this.mode==='simulated'&&this.previewData){
+    var frame=clamp(Math.round(this.time*this.previewData.fps),0,this.previewData.totalFrames);
+    var sim=this.previewData.results[frame];
+    if(sim){var orig=computeFK(this.parser,an,this.time);return Object.assign({},orig,sim);}
+  }
+  return computeFK(this.parser,an,this.time);
+};
+
+App.prototype._loadFile=function(file){
+  dbg.clear();dbg.show();dbg.t('加载 '+file.name+' ('+file.size+' bytes)');
+  var self=this;
+  var reader=new FileReader();
+  reader.onload=function(e){
+    try{
+      var json=JSON.parse(e.target.result);dbg.k('JSON 解析成功');
+      // 保存原始 json 供版本切换时重解析
+      self._rawJson=json;
+      // 同步版本选择器显示
+      var vs=document.getElementById('spine-version');
+      self.parser=new SpineParser(json);
+      if(vs&&vs.value==='auto') vs.value=self.parser.isSpine4?'4':'3';
+      self.chains=[];self.currentChain=[];self.previewData=null;self.time=0;self.mode='original';
+      self.isPlaying=true;document.getElementById('btn-play').textContent='⏸';
+
+      var sel=document.getElementById('anim-select');sel.innerHTML='';
+      for(var i=0;i<self.parser.animNames.length;i++){
+        var n=self.parser.animNames[i],opt=document.createElement('option');opt.value=n;
+        var a=self.parser.animations[n];
+        opt.textContent=n+' ['+(a?a.duration.toFixed(2):'?')+'s]';
+        sel.appendChild(opt);
+      }
+      sel.disabled=false;self.animName=self.parser.animNames[0]||'';
+      self._centerCam();
+
+      document.getElementById('filename-display').textContent=file.name;
+      document.getElementById('filename-display').style.display='block';
+      document.getElementById('btn-add-chain').disabled=false;
+      document.getElementById('btn-clear-chains').disabled=false;
+      document.getElementById('btn-simulate').disabled=false;
+      document.getElementById('btn-export').disabled=false;
+      document.getElementById('btn-play').disabled=false;
+      document.getElementById('bone-total').textContent=self.parser.bones.length;
+
+      var ai=self.parser.animations[self.animName];
+      self._status('已加载: '+self.parser.bones.length+' 骨骼 | '+self.animName,'ok');
+      document.getElementById('status-fps').textContent=self.parser.animNames.length+' 动画';
+
+      // FK 验证
+      if(self.animName&&ai&&ai.duration>0){
+        var fk0=computeFK(self.parser,self.animName,0);
+        var fkMid=computeFK(self.parser,self.animName,ai.duration*0.5);
+        dbg.t('FK 验证 t=0 vs t='+ai.duration.toFixed(2)+'*0.5');
+        var movedCount=0;
+        for(var bi2=0;bi2<self.parser.bones.length;bi2++){
+          var bn2=self.parser.bones[bi2].name;
+          if(!fk0[bn2]||!fkMid[bn2])continue;
+          var ddx=fkMid[bn2].wX-fk0[bn2].wX,ddy=fkMid[bn2].wY-fk0[bn2].wY;
+          var ddr=Math.abs(normalizeAngle(fkMid[bn2].wRot-fk0[bn2].wRot));
+          var hasDirect=!!ai.bones[bn2];
+          if(Math.abs(ddx)>0.5||Math.abs(ddy)>0.5||ddr>0.5){
+            movedCount++;
+            dbg.k('  "'+bn2+'" '+(hasDirect?'[直接]':'[跟随]')+' dx='+ddx.toFixed(1)+' dy='+ddy.toFixed(1)+' dRot='+ddr.toFixed(1));
+          }
+        }
+        var animBones=Object.keys(ai.bones);
+        if(animBones.length>0){
+          dbg.t('动画骨骼采样值');
+          for(var bi3=0;bi3<animBones.length;bi3++){
+            var bn3=animBones[bi3];
+            if(!fk0[bn3])continue;
+            dbg.l('"'+bn3+'" t=0: x='+fk0[bn3].wX.toFixed(1)+' y='+fk0[bn3].wY.toFixed(1)+' rot='+fk0[bn3].wRot.toFixed(1));
+            dbg.d('"'+bn3+'" t=m: x='+fkMid[bn3].wX.toFixed(1)+' y='+fkMid[bn3].wY.toFixed(1)+' rot='+fkMid[bn3].wRot.toFixed(1));
+          }
+        }
+        if(movedCount===0)dbg.e('没有骨骼在动! 请检查JSON格式');
+        else dbg.k(movedCount+'个骨骼有运动 OK');
+      }
+      self._updateBoneList();self._updateChainUI();
+    }catch(err){
+      console.error(err);
+      dbg.e('ERROR: '+err.message);
+      dbg.d(err.stack||'');
+      self._status('解析失败: '+err.message,'err');
+    }
+  };
+  reader.onerror=function(){dbg.e('文件读取失败');self._status('文件读取失败','err');};
+  reader.readAsText(file);
+};
+
+App.prototype._centerCam=function(){
+  if(!this.parser)return;
+  var an=this.animName||this.parser.animNames[0]||'';if(!an)return;
+  var ai=this.parser.animations[an],t=ai?ai.duration*0.5:0;
+  var fk=computeFK(this.parser,an,t);
+  var cx=0,cy=0,cnt=0;
+  for(var i=0;i<this.parser.bones.length;i++){
+    var b=this.parser.bones[i];
+    if(fk[b.name]){cx+=fk[b.name].wX;cy+=fk[b.name].wY;cnt++;}
+  }
+  if(cnt>0){this.R.camX=cx/cnt;this.R.camY=cy/cnt;}
+  var mr=0;
+  for(var i=0;i<this.parser.bones.length;i++){
+    var b=this.parser.bones[i];
+    for(var ft=0;ft<=1;ft+=0.25){
+      var fk2=computeFK(this.parser,an,ai?ai.duration*ft:0);
+      if(fk2[b.name])mr=Math.max(mr,Math.hypot(fk2[b.name].wX-this.R.camX,fk2[b.name].wY-this.R.camY)+b.length);
+    }
+  }
+  if(mr>0)this.R.zoom=clamp(Math.min(this.cvs.width,this.cvs.height)/(mr*2.8),.02,100);
+};
+
+App.prototype._updateBoneList=function(){
+  var list=document.getElementById('bone-list');
+  if(!this.parser){list.innerHTML='';return;}
+  var cs={},us={};
+  for(var i=0;i<this.currentChain.length;i++)cs[this.currentChain[i]]=true;
+  for(var i=0;i<this.chains.length;i++)for(var j=0;j<this.chains[i].length;j++)us[this.chains[i][j]]=true;
+  var h='',self=this;
+  function render(bone,depth){
+    var ic=cs[bone.name],iu=us[bone.name]&&!ic;
+    h+='<div class="bone-item '+(ic?'in-chain':'')+'" data-bone="'+bone.name+'" style="--indent:'+depth*16+'px">';
+    h+='<span class="indent"></span><span class="dot"></span><span class="name">'+bone.name+'</span>';
+    if(ic)h+='<span class="chain-badge">选中</span>';
+    if(iu)h+='<span class="chain-badge" style="background:#555">已用</span>';
+    h+='</div>';
+    var children=self.parser.getChildren(bone.name);
+    for(var i=0;i<children.length;i++)render(children[i],depth+1);
+  }
+  var roots=this.parser.bones.filter(function(b){return !b.parent;});
+  for(var i=0;i<roots.length;i++)render(roots[i],0);
+  list.innerHTML=h;
+  var items=list.querySelectorAll('.bone-item');
+  for(var i=0;i<items.length;i++){
+    items[i].onclick=(function(name){return function(e){e.stopPropagation();self._toggleBone(name);};})(items[i].dataset.bone);
+  }
+};
+
+App.prototype._toggleBone=function(n){
+  var i=this.currentChain.indexOf(n);
+  if(i>=0)this.currentChain.splice(i,1);else this.currentChain.push(n);
+  this._updateBoneList();this._updateChainUI();
+};
+
+App.prototype._orderChain=function(bones){
+  if(bones.length<2)return null;
+  var s={};for(var i=0;i<bones.length;i++)s[bones[i]]=true;
+  var root=null;
+  for(var i=0;i<bones.length;i++){
+    var b=this.parser.boneMap[bones[i]];
+    if(!b||!b.parent||!s[b.parent]){root=bones[i];break;}
+  }
+  if(!root)return null;
+  var ord=[root],vis={};vis[root]=true;var cur=root;
+  var self=this;
+  while(true){
+    var ch=self.parser.getChildren(cur).filter(function(c){return s[c.name]&&!vis[c.name];});
+    if(ch.length===0)break;if(ch.length>1)return null;
+    ord.push(ch[0].name);vis[ch[0].name]=true;cur=ch[0].name;
+  }
+  return ord.length===bones.length?ord:null;
+};
+
+App.prototype._addChain=function(){
+  if(this.currentChain.length<2){alert('请至少选择 2 个连续父子关系的骨骼');return;}
+  var ord=this._orderChain(this.currentChain);
+  if(!ord){alert('骨骼必须形成连续父子链（不能分支）');return;}
+  this.chains.push(ord.slice());this.currentChain=[];this.previewData=null;this.mode='original';
+  this._updateBoneList();this._updateChainUI();this._status('已创建 '+this.chains.length+' 个飘带组','ok');
+};
+
+App.prototype._clearChains=function(){
+  this.chains=[];this.currentChain=[];this.previewData=null;this.mode='original';
+  this._updateBoneList();this._updateChainUI();this._status('已清空','warn');
+};
+
+App.prototype._removeChain=function(i){
+  this.chains.splice(i,1);this.previewData=null;this.mode='original';
+  this._updateBoneList();this._updateChainUI();
+};
+
+App.prototype._updateChainUI=function(){
+  document.getElementById('chain-count').textContent=this.chains.length;
+  var el=document.getElementById('ribbon-groups'),h='',self=this;
+  for(var i=0;i<this.chains.length;i++){
+    h+='<div class="ribbon-group"><div class="rg-header"><span class="rg-title">飘带组 '+(i+1)+'</span>';
+    h+='<button class="btn btn-sm btn-danger" data-ri="'+i+'">✕</button></div>';
+    h+='<div class="rg-bones">'+this.chains[i].join(' → ')+'</div></div>';
+  }
+  el.innerHTML=h;
+  var btns=el.querySelectorAll('[data-ri]');
+  for(var i=0;i<btns.length;i++){
+    btns[i].onclick=(function(idx){return function(){self._removeChain(idx);};})(parseInt(btns[i].dataset.ri));
+  }
+  document.getElementById('chain-hint').textContent=this.currentChain.length?
+    '当前: '+this.currentChain.join(', ')+' ('+this.currentChain.length+')':'点击骨骼列表或画布选择骨骼';
+};
+
+App.prototype._simulate=function(){
+  if(!this.parser||!this.chains.length){alert('请先导入并创建飘带组');return;}
+  this._status('解算中...','warn');document.getElementById('btn-simulate').disabled=true;
+  var self=this;
+  setTimeout(function(){
+    try{
+      var t0=performance.now();
+      var result=RibbonSolver.simulate(self.parser,self.animName,self.chains,self.params);
+      if(!result){self._status('解算失败','err');document.getElementById('btn-simulate').disabled=false;return;}
+      self.previewData=result;self.mode='simulated';self.time=0;
+      self._status('解算完成: '+result.totalFrames+'帧 '+result.duration.toFixed(2)+'s ('+(performance.now()-t0).toFixed(0)+'ms)','ok');
+    }catch(err){console.error(err);self._status('解算出错: '+err.message,'err');}
+    document.getElementById('btn-simulate').disabled=false;
+  },30);
+};
+
+App.prototype._reparse=function(){
+  if(!this._rawJson)return;
+  var v=document.getElementById('spine-version');
+  var vval=v?v.value:'auto';
+  // 强制版本
+  if(vval==='4') this._rawJson._forceV4=true;
+  else if(vval==='3') this._rawJson._forceV4=false;
+  else delete this._rawJson._forceV4;
+  try{
+    this.parser=new SpineParser(this._rawJson);
+    this.previewData=null; this.mode='original'; this.time=0;
+    this._updateBoneList(); this._updateChainUI();
+    this._status('已重新解析（'+( this.parser.isSpine4?'Spine 4.x':'Spine 3.x')+'）','ok');
+  }catch(e){this._status('重解析失败: '+e.message,'err');}
+};
+App.prototype._export=function(){
+  if(!this.parser||!this.previewData){alert('请先解算');return;}
+  try{
+    var json=JSON.parse(JSON.stringify(this.parser.raw));
+    var data=this.previewData,spacing=this.params.keyframeSpacing;
+    if(!json.animations)json.animations={};
+    if(!json.animations[this.animName])json.animations[this.animName]={duration:data.duration,bones:{}};
+    var anim=json.animations[this.animName];
+    if(!anim.bones)anim.bones={};
+    var self=this;
+
+    // 收集所有飘带骨骼
+    var cs={};
+    for(var ci=0;ci<this.chains.length;ci++)
+      for(var cj=0;cj<this.chains[ci].length;cj++)
+        cs[this.chains[ci][cj]]=true;
+
+    // 检测 JSON 格式
+    var isNewFormat=false;
+    if(this.parser.raw.animations&&this.parser.raw.animations[this.animName]){
+      var rb=this.parser.raw.animations[this.animName].bones||{};
+      for(var k in rb){if(rb[k]&&!Array.isArray(rb[k])&&(rb[k].rotate||rb[k].translate)){isNewFormat=true;break;}}
+    }
+
+    // 帧时间列表（按间隔采样 + 首帧 + 末帧）
+    function getSortedFrames(totalFrames,spacing){
+      var fs={};fs[0]=true;fs[totalFrames]=true;
+      for(var f=0;f<=totalFrames;f+=spacing)fs[f]=true;
+      return Object.keys(fs).map(Number).sort(function(a,b){return a-b;});
+    }
+
+    var sorted=getSortedFrames(data.totalFrames,spacing);
+
+    for(var bn in cs){
+      var bone=self.parser.boneMap[bn];if(!bone)continue;
+
+      // v8 新模型：_lx/_ly/_lRot 是约束后的局部姿态（已在仿真中计算好）
+      // 直接取 delta = constrainedLocal - bone.rest，不再需要世界→局部逆FK变换
+
+      if(isNewFormat){
+        var rotKfs=[],trKfs=[];
+        for(var si=0;si<sorted.length;si++){
+          var fi=sorted[si];
+          var t=fi/data.fps;
+          var frame=Math.min(fi,data.totalFrames);
+          var sim=data.results[frame];
+          if(!sim||!sim[bn])continue;
+
+          var clx=sim[bn]._lx, cly=sim[bn]._ly, clRot=sim[bn]._lRot;
+          if(clx==null||cly==null||clRot==null)continue;
+
+          // 局部偏移量 = 约束后局部姿态 - 骨骼rest姿态
+          var rotDiff=normalizeAngle(clRot-bone.rotation);
+          var xDiff=clx-bone.x, yDiff=cly-bone.y;
+
+          var tStr=+t.toFixed(4);
+          if(Math.abs(rotDiff)>0.05)rotKfs.push({time:tStr,value:+rotDiff.toFixed(2)});
+          if(Math.abs(xDiff)>0.1||Math.abs(yDiff)>0.1){
+            var tkf={time:tStr};
+            if(Math.abs(xDiff)>0.1)tkf.x=+xDiff.toFixed(2);
+            if(Math.abs(yDiff)>0.1)tkf.y=+yDiff.toFixed(2);
+            trKfs.push(tkf);
+          }
+        }
+        if(rotKfs.length>0||trKfs.length>0){
+          anim.bones[bn]={};
+          if(rotKfs.length>0)anim.bones[bn].rotate=rotKfs;
+          if(trKfs.length>0)anim.bones[bn].translate=trKfs;
+        }
+
+      }else{
+        var keyframes=[];
+        for(var si=0;si<sorted.length;si++){
+          var fi=sorted[si];
+          var t=fi/data.fps;
+          var frame=Math.min(fi,data.totalFrames);
+          var sim=data.results[frame];
+          if(!sim||!sim[bn])continue;
+
+          var clx=sim[bn]._lx, cly=sim[bn]._ly, clRot=sim[bn]._lRot;
+          if(clx==null||cly==null||clRot==null)continue;
+
+          var rotDiff=normalizeAngle(clRot-bone.rotation);
+          var xDiff=clx-bone.x, yDiff=cly-bone.y;
+
+          var kf={time:+t.toFixed(4)};
+          if(Math.abs(rotDiff)>0.05)kf.rotation=+rotDiff.toFixed(2);
+          if(Math.abs(xDiff)>0.1)kf.x=+xDiff.toFixed(2);
+          if(Math.abs(yDiff)>0.1)kf.y=+yDiff.toFixed(2);
+          keyframes.push(kf);
+        }
+  if(keyframes.length>0) anim.bones[bn]=keyframes;
+      }
+    }
+    anim.duration=data.duration;
+
+    // 导出校验：检查关键帧中无 NaN 和异常跳变
+    for(var bn2 in anim.bones){
+      var kfs=anim.bones[bn2];
+      if(Array.isArray(kfs)){
+        for(var ki=0;ki<kfs.length;ki++){
+          var kf=kfs[ki];
+          if((kf.rotation!=null&&!isFinite(kf.rotation))||(kf.x!=null&&!isFinite(kf.x))||(kf.y!=null&&!isFinite(kf.y))){
+            throw new Error('骨骼 "'+bn2+'" 帧'+ki+' 包含非数值数据');
+          }
+        }
+      }else if(kfs&&typeof kfs==='object'){
+        var checkArr=function(arr,field){for(var i=0;i<arr.length;i++)if(!isFinite(arr[i][field]))throw new Error('骨骼 "'+bn2+'" '+field+' 帧'+i+' 包含非数值数据');};
+        if(kfs.rotate)checkArr(kfs.rotate,'value');
+        if(kfs.translate){
+          kfs.translate.forEach(function(kf_,i_){
+            if(kf_.x!=null&&!isFinite(kf_.x))throw new Error('骨骼 "'+bn2+'" x 帧'+i_+' 包含非数值数据');
+            if(kf_.y!=null&&!isFinite(kf_.y))throw new Error('骨骼 "'+bn2+'" y 帧'+i_+' 包含非数值数据');
+          });
+        }
+      }
+    }
+
+    var blob=new Blob([JSON.stringify(json,null,2)],{type:'application/json'});
+    var url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;
+    a.download=(document.getElementById('filename-display').textContent||'spine').replace(/\.json$/i,'')+'_ribbon.json';
+    document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);
+    this._status('导出完成','ok');
+  }catch(err){console.error(err);this._status('导出出错: '+err.message,'err');}
+};
+
+App.prototype._togglePlay=function(){
+  this.isPlaying=!this.isPlaying;
+  document.getElementById('btn-play').textContent=this.isPlaying?'⏸':'▶';
+  if(this.isPlaying)this.lastTick=performance.now();
+};
+
+App.prototype._loop=function(){
+  var self=this;
+  var now=performance.now(),dt=(now-this.lastTick)/1000;this.lastTick=now;
+  if(this.isPlaying){var d=this._dur();this.time+=dt*this.playSpeed;if(this.time>=d)this.time=0;}
+  this._render();requestAnimationFrame(function(){self._loop();});
+};
+
+App.prototype._render=function(){
+  this.R.clear();this.R.drawGrid();
+  if(!this.parser)return;
+  var cs={};for(var ci=0;ci<this.chains.length;ci++)for(var cj=0;cj<this.chains[ci].length;cj++)cs[this.chains[ci][cj]]=true;
+  var fk=this._fk();if(!fk)return;
+  if(this.mode==='simulated'&&this.previewData){
+    var an=this.animName||this.parser.animNames[0]||'';
+    this.R.drawSkeleton(computeFK(this.parser,an,this.time),this.parser,cs,'ghost');
+  }
+  this.R.drawSkeleton(fk,this.parser,cs,'solid');
+  var hasChain=false;for(var k in cs){hasChain=true;break;}
+  if(hasChain)this.R.drawLabels(fk,this.parser,cs);
+  var d=this._dur(),pct=d>0?clamp(this.time/d*100,0,100):0;
+  document.getElementById('timeline-fill').style.width=pct+'%';
+  document.getElementById('timeline-handle').style.left=pct+'%';
+  document.getElementById('time-display').textContent=this.time.toFixed(3)+' / '+d.toFixed(3)+'s';
+  if(this.mode==='simulated'&&this.previewData){
+    var frame=clamp(Math.round(this.time*this.previewData.fps),0,this.previewData.totalFrames);
+    document.getElementById('status-fps').textContent='帧'+frame+'/'+this.previewData.totalFrames+' '+this.previewData.fps+'fps';
+    // 调试面板：显示当前帧各骨骼的 SpringMax 状态
+    if(this.previewData.boneStates&&dbg.el&&dbg.el.style.display!=='none'){
+      dbg.clear();dbg.t('SpringMax 状态 (帧 '+frame+')');
+      var sim=this.previewData.results[frame];
+      for(var ci=0;ci<this.chains.length;ci++){
+        for(var i=0;i<this.chains[ci].length;i++){
+          var bn=this.chains[ci][i];
+          if(sim&&sim[bn]&&sim[bn]._lRot!=null){
+            var lr=sim[bn]._lRot;
+            var bone=this.parser.boneMap[bn];
+            var dr=normalizeAngle(lr-(bone?bone.rotation:0));
+            var st=this.previewData.boneStates[bn];
+            var extra='';
+            if(st) extra=' | inrOff=('+st.inerOffX.toFixed(1)+','+st.inerOffY.toFixed(1)+')';
+            dbg.l('"'+bn+'" dr='+dr.toFixed(2)+extra);
+          }
+        }
+      }
+    }
+  }
+};
+
+window.addEventListener('DOMContentLoaded',function(){
+  try{new App();}catch(err){
+    console.error(err);
+    document.body.innerHTML='<div style="color:#ff4060;padding:40px;font-family:monospace"><h2>初始化失败</h2><pre>'+err.stack+'</pre></div>';
+  }
+});
+</script>
+</body>
+</html>

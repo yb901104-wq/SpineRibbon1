@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node \"D:/AI_cc/SpineRibbon1/replace_solver.js\")",
+      "Bash(node -e ' *)",
+      "Bash(node \"D:/AI_cc/SpineRibbon1/check_syntax.js\")",
+      "Bash(node \"D:\\\\AI_cc\\\\SpineRibbon1\\\\check_syntax.js\")",
+      "Bash(node \"D:\\\\AI_cc\\\\SpineRibbon1/check_syntax2.js\")",
+      "Bash(node \"D:\\\\AI_cc\\\\SpineRibbon1\\\\check_syntax_final.js\")"
+    ]
+  }
+}
