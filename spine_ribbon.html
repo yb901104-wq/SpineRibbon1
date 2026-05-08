@@ -133,11 +133,11 @@ select.anim-select option{background:var(--bg2)}
     <div class="panel" style="border-bottom:none;padding-bottom:6px">
       <div class="panel-title">物理参数</div>
       <div class="param-row">
-        <div class="param-header"><label>摆动</label><input type="range" id="p-inertia" min="0" max="100" value="50" step="1"><span class="val" id="v-inertia">50</span></div>
+        <div class="param-header"><label>摆动</label><input type="range" id="p-inertia" min="0" max="100" value="60" step="1"><span class="val" id="v-inertia">60</span></div>
         <div class="param-desc">摆动滞后系数。0=完全跟随动画，100=始终滞后在前一位置，值越大飘带越软越拖尾</div>
       </div>
       <div class="param-row">
-        <div class="param-header"><label>惯性</label><input type="range" id="p-strength" min="0" max="200" value="80" step="1"><span class="val" id="v-strength">80</span></div>
+        <div class="param-header"><label>惯性</label><input type="range" id="p-strength" min="0" max="200" value="20" step="1"><span class="val" id="v-strength">20</span></div>
         <div class="param-desc">速度超调强度。骨骼运动速度 → 惯性超调偏移的映射系数，越大摆动越夸张越有弹性感</div>
       </div>
       <div class="param-row">
@@ -145,7 +145,7 @@ select.anim-select option{background:var(--bg2)}
         <div class="param-desc">阻尼比 ζ(0~1)。0=无阻尼(持续摆动不衰减)，50=中等阻尼(数周期后衰减)，100=临界阻尼(最快回归无振荡)，默认50</div>
       </div>
       <div class="param-row">
-        <div class="param-header"><label>回复</label><input type="range" id="p-mass" min="1" max="100" value="10" step="1"><span class="val" id="v-mass">10</span></div>
+        <div class="param-header"><label>回复</label><input type="range" id="p-mass" min="1" max="100" value="20" step="1"><span class="val" id="v-mass">20</span></div>
         <div class="param-desc">惯性超调回复速度。越大惯性偏移消退越快骨骼回正越迅速，越小惯性持续越久产生更长的拖尾摆动</div>
       </div>
       <div class="param-row">
@@ -213,6 +213,7 @@ function rad2deg(r){return r*180/Math.PI}
 function normalizeAngle(a){while(a>180)a-=360;while(a<-180)a+=360;return a}
 function dist(x1,y1,x2,y2){return Math.hypot(x2-x1,y2-y1)}
 
+var NAMED_CURVES={ease:[.25,.1,.25,1],easeIn:[.42,0,1,1],easeOut:[0,0,.58,1],easeInOut:[.42,0,.58,1]};
 function evalCubicBezier(t,x1,y1,x2,y2){
   var tt=clamp(t,0,1);
   for(var i=0;i<15;i++){
@@ -236,8 +237,7 @@ function parseCurve(c){
   if(Array.isArray(c)&&c.length>=4)return{type:'bezier',x1:c[0],y1:c[1],x2:c[2],y2:c[3]};
   if(typeof c==='string'){
     if(c==='linear')return null;
-    var m={ease:[.25,.1,.25,1],easeIn:[.42,0,1,1],easeOut:[0,0,.58,1],easeInOut:[.42,0,.58,1]};
-    if(m[c])return{type:'bezier',x1:m[c][0],y1:m[c][1],x2:m[c][2],y2:m[c][3]};
+    if(NAMED_CURVES[c])return{type:'bezier',x1:NAMED_CURVES[c][0],y1:NAMED_CURVES[c][1],x2:NAMED_CURVES[c][2],y2:NAMED_CURVES[c][3]};
   }
   return null;
 }
@@ -270,7 +270,7 @@ var dbg={
 //  注意: Spine JSON 中 rotation 是相对父骨骼的局部旋转
 // ═══════════════════════════════════
 function SpineParser(json){
-  this.raw=JSON.parse(JSON.stringify(json));
+  this.raw={skeleton:json.skeleton,bones:json.bones,animations:json.animations};
   this.skeleton=json.skeleton||{};
   this.version=this.skeleton.spine||this.skeleton.version||'?';
   dbg.t('解析 Spine JSON');dbg.l('版本: '+this.version);
@@ -366,7 +366,7 @@ function SpineParser(json){
           if(t<=tA)return vA;if(t>=tB)return vB;
           var curve=kfA.curve;
 
-          if(!curve||curve==='linear'||curve==='linear'){
+          if(!curve||curve==='linear'){
             return vA+(vB-vA)*((t-tA)/(tB-tA));
           }
           if(curve==='stepped'){return vA;}
@@ -384,9 +384,8 @@ function SpineParser(json){
           }
           // named curves (3.8)
           if(typeof curve==='string'){
-            var namedCurves={ease:[.25,.1,.25,1],easeIn:[.42,0,1,1],easeOut:[0,0,.58,1],easeInOut:[.42,0,.58,1]};
-            if(namedCurves[curve]){
-              var c=namedCurves[curve];
+            var c=NAMED_CURVES[curve];
+            if(c){
               var normT2=(t-tA)/(tB-tA);
               return vA+(vB-vA)*bezier3x(normT2,c[0],c[1],c[2],c[3]);
             }
@@ -519,7 +518,7 @@ SpineParser.prototype.sampleBone=function(boneName,animName,time){
     if(kt<=t)b4=kfs[i];
     if(kt>t){aft=kfs[i];break;}
   }
-  if(b4===aft||Math.abs((b4.time||0)-(aft.time||0))<1e-7){
+  if(b4===aft||Math.abs((b4.time||0)-(aft.time||0))<1e-5){
     return{x:b4.x!=null?b4.x:x,y:b4.y!=null?b4.y:y,
       rotation:b4.rotation!=null?b4.rotation:rot,
       scaleX:b4.scaleX!=null?b4.scaleX:sx,scaleY:b4.scaleY!=null?b4.scaleY:sy};
@@ -559,11 +558,22 @@ function computeFK(parser,animName,time){
         wSX:local.scaleX,wSY:local.scaleY,length:bone.length};
     }else{
       var p=result[bone.parent];
-      if(!p)continue;
+      if(!p){
+        var pb=parser.boneMap[bone.parent];
+        if(pb){
+          var pr0=deg2rad(pb.rotation);
+          var bx=pb.x+local.x*Math.cos(pr0)-local.y*Math.sin(pr0);
+          var by=pb.y+local.x*Math.sin(pr0)+local.y*Math.cos(pr0);
+          var bRot=pb.rotation+local.rotation;
+          result[bone.name]={wX:bx,wY:by,wRot:bRot,wSX:local.scaleX,wSY:local.scaleY,length:bone.length};
+        }
+        continue;
+      }
 
       // transform mode 控制继承哪些变换
       var inheritRot   = (tm==='normal'||tm==='noScale'||tm==='noScaleOrReflection');
       var inheritScale = (tm==='normal'||tm==='noRotationOrReflection');
+      var inheritReflect = true; // 是否继承反射（负缩放）
 
       // 父骨骼的旋转（用于变换局部坐标）
       var pRot = inheritRot ? p.wRot : 0;
@@ -579,9 +589,9 @@ function computeFK(parser,animName,time){
 
       // 世界旋转
       var wRot = inheritRot ? p.wRot + local.rotation : local.rotation;
-      // 世界缩放
-      var wSX = inheritScale ? p.wSX * local.scaleX : local.scaleX;
-      var wSY = inheritScale ? p.wSY * local.scaleY : local.scaleY;
+      // 世界缩放（不继承时仅用局部缩放，但继承时正确累乘）
+      var wSX = inheritScale ? p.wSX * local.scaleX : (local.scaleX < 0 ? -local.scaleX : local.scaleX);
+      var wSY = inheritScale ? p.wSY * local.scaleY : (local.scaleY < 0 ? -local.scaleY : local.scaleY);
 
       result[bone.name]={wX:wx,wY:wy,wRot:wRot,wSX:wSX,wSY:wSY,length:bone.length};
     }
@@ -700,7 +710,7 @@ Renderer.prototype.drawLabels=function(fk,parser,chainSet){
   for(var i=0;i<parser.bones.length;i++){
     var bone=parser.bones[i];if(!fk[bone.name]||!chainSet[bone.name])continue;
     var p=this.toScreen(fk[bone.name].wX,fk[bone.name].wY);
-    c.fillStyle='rgba(0,212,255,.6)';c.fillText(bone.name,p.x+5,p.y-5);
+    c.fillStyle='#00d4ff';c.globalAlpha=1;c.fillText(bone.name,p.x+5,p.y-5);
   }
   c.restore();
 };
@@ -768,7 +778,6 @@ var RibbonSolver={
     var gravity  = params.gravity !=null?params.gravity :0;
     var depthDecay= (params.depthDecay!=null?params.depthDecay:70)/100;
     var totalFrames = Math.ceil(anim.duration*fps);
-    var windFreq = 3.0;
 
     // ── 初始化：每骨骼持久状态 ──
     var boneStates={};
@@ -787,7 +796,7 @@ var RibbonSolver={
             wPos={x:drv.wX+local.x*Math.cos(dr)-local.y*Math.sin(dr),
                   y:drv.wY+local.x*Math.sin(dr)+local.y*Math.cos(dr)};
             wRot=drv.wRot;
-          }else{ wPos={x:local.x,y:local.y}; wRot=0; }
+          }else{ wPos={x:local.x,y:local.y}; wRot=local.rotation; }
         }else{
           var pn=chain[i-1];
           var pfk=fk0[pn];
@@ -796,7 +805,7 @@ var RibbonSolver={
             wPos={x:pfk.wX+local.x*Math.cos(pr)-local.y*Math.sin(pr),
                   y:pfk.wY+local.x*Math.sin(pr)+local.y*Math.cos(pr)};
             wRot=pfk.wRot;
-          }else{ wPos={x:local.x,y:local.y}; wRot=0; }
+          }else{ wPos={x:local.x,y:local.y}; wRot=local.rotation; }
         }
         var tipAngle=deg2rad(wRot+local.rotation);
         var tipX=wPos.x+Math.cos(tipAngle)*bone.length;
@@ -834,7 +843,6 @@ var RibbonSolver={
 
       for(var ci=0;ci<chains.length;ci++){
         var chain=chains[ci];
-        // chainFKRot removed (unused)
 
         for(var i=0;i<chain.length;i++){
           var bn=chain[i];
@@ -847,7 +855,7 @@ var RibbonSolver={
           var basePos;
           var parentWorldRot;
           if(i===0){
-            var drv=fkU[bone.parent];
+            var drv=getCW(bone.parent,results[frame],fkU);
             if(drv){
               var dr=deg2rad(drv.wRot);
               basePos={x:drv.wX+local.x*Math.cos(dr)-local.y*Math.sin(dr),
@@ -883,9 +891,9 @@ var RibbonSolver={
           var velY=(animTipY-st.prevAnimWY)/dt;
           st.inerOffX+=velX*inertia*depthDecayFactor*dt;
           st.inerOffY+=velY*inertia*depthDecayFactor*dt;
-          var dampCoeff=zeta*2;
-          st.inerOffX*=Math.max(0,1-dampCoeff*dt);
-          st.inerOffY*=Math.max(0,1-dampCoeff*dt);
+          var dampFactor=Math.exp(-zeta*10*dt);
+          st.inerOffX*=dampFactor;
+          st.inerOffY*=dampFactor;
           var recFact=Math.max(0,1-recovery*dt);
           st.inerOffX*=recFact;
           st.inerOffY*=recFact;
@@ -894,7 +902,7 @@ var RibbonSolver={
 
           // ═══ ⑤ 风力 Wind（方向性偏移 + Sin 波动） ═══
           if(wind!==0){
-            var windPhase=Math.sin(time*windFreq+st.depth*1.5);
+            var windPhase=Math.sin(time*3.0+st.depth*1.5);
             targetX+=wind*dt*depthDecayFactor*(0.5+0.5*windPhase);
           }
 
@@ -908,7 +916,9 @@ var RibbonSolver={
           var constrainedRotDeg=rad2deg(constrainedRot);
 
           // ═══ ⑧ Mix 混合 ═══
-          var physicsOffsetDeg=normalizeAngle(constrainedRotDeg-animWorldRot)*mix;
+          var diff=constrainedRotDeg-animWorldRot;
+          while(diff>180)diff-=360;while(diff<-180)diff+=360;
+          var physicsOffsetDeg=diff*mix;
           var finalRot=animWorldRot+physicsOffsetDeg;
           var constrainedLocalRot=local.rotation+physicsOffsetDeg;
 
@@ -918,7 +928,7 @@ var RibbonSolver={
           var conTipY=basePos.y+Math.sin(finalRad)*bone.length;
 
           // 直接存储基点和世界旋转（finalRot 已包含父+物理偏移，避免重复累加）
-          results[frame][bn]={wX:basePos.x,wY:basePos.y,wRot:finalRot,wSX:local.scaleX,wSY:local.scaleY,_lRot:constrainedLocalRot,_lx:bone.x,_ly:bone.y};
+          results[frame][bn]={wX:basePos.x,wY:basePos.y,wRot:finalRot,wSX:local.scaleX,wSY:local.scaleY,_lRot:constrainedLocalRot,_lx:local.x,_ly:local.y};
 
           // ═══ ⑩ 更新状态供下一帧使用 ═══
           st.prevConWX=conTipX;
@@ -939,7 +949,7 @@ function App(){
   this.parser=null;this.chains=[];this.currentChain=[];
   this.previewData=null;this.animName='';this.time=0;
   this.isPlaying=true;this.playSpeed=1;this.lastTick=0;this.mode='original';
-  this.params={swing:50,inertia:80,damping:50,recovery:10,wind:0,gravity:0,mix:100,fps:20,keyframeSpacing:2,depthDecay:70};
+  this.params={swing:60,inertia:20,damping:50,recovery:20,wind:0,gravity:0,mix:100,fps:20,keyframeSpacing:2,depthDecay:70};
   dbg.init();
   this.cvs=document.getElementById('canvas');
   this.R=new Renderer(this.cvs);this.R.resize();
