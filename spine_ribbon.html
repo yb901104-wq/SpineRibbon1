@@ -150,7 +150,7 @@ select.anim-select option{background:var(--bg2)}
       </div>
       <div class="param-row">
         <div class="param-header"><label>风力</label><input type="range" id="p-wind" min="-500" max="500" value="0" step="5"><span class="val" id="v-wind">0</span></div>
-        <div class="param-desc">沿世界 X 轴恒定力投影到骨骼局部坐标。正值向右</div>
+        <div class="param-desc">沿世界 X 轴恒定力。正值向右，直接作用于端点位置偏移</div>
       </div>
       <div class="param-row">
         <div class="param-header"><label>重力</label><input type="range" id="p-gravity" min="-500" max="500" value="0" step="5"><span class="val" id="v-gravity">0</span></div>
@@ -247,6 +247,9 @@ function sampleCurve(curve,t){
   if(curve.type==='stepped')return 0;
   return evalCubicBezier(t,curve.x1,curve.y1,curve.x2,curve.y2);
 }
+
+// HTML entity escape for safe innerHTML injection
+function escHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 
 // ═══════════════════════════════════
 //  DEBUG
@@ -558,30 +561,20 @@ function computeFK(parser,animName,time){
         wSX:local.scaleX,wSY:local.scaleY,length:bone.length};
     }else{
       var p=result[bone.parent];
-      if(!p){
-        var pb=parser.boneMap[bone.parent];
-        if(pb){
-          var pr0=deg2rad(pb.rotation);
-          var bx=pb.x+local.x*Math.cos(pr0)-local.y*Math.sin(pr0);
-          var by=pb.y+local.x*Math.sin(pr0)+local.y*Math.cos(pr0);
-          var bRot=pb.rotation+local.rotation;
-          result[bone.name]={wX:bx,wY:by,wRot:bRot,wSX:local.scaleX,wSY:local.scaleY,length:bone.length};
-        }
-        continue;
-      }
+      if(!p)continue;
 
       // transform mode 控制继承哪些变换
       var inheritRot   = (tm==='normal'||tm==='noScale'||tm==='noScaleOrReflection');
       var inheritScale = (tm==='normal'||tm==='noRotationOrReflection');
-      var inheritReflect = true; // 是否继承反射（负缩放）
 
       // 父骨骼的旋转（用于变换局部坐标）
       var pRot = inheritRot ? p.wRot : 0;
       var pr=deg2rad(pRot), c=Math.cos(pr), s=Math.sin(pr);
 
       // 父骨骼的缩放（应用到局部位置）
-      var pSX = inheritScale ? p.wSX : 1;
-      var pSY = inheritScale ? p.wSY : 1;
+      var stripReflect = (tm==='noRotationOrReflection'||tm==='noScaleOrReflection');
+      var pSX = inheritScale ? (stripReflect ? Math.abs(p.wSX) : p.wSX) : 1;
+      var pSY = inheritScale ? (stripReflect ? Math.abs(p.wSY) : p.wSY) : 1;
 
       // 局部位置经父旋转变换（Spine 标准：Y上正，逆时针）
       var wx = p.wX + (local.x*pSX)*c - (local.y*pSY)*s;
@@ -589,9 +582,9 @@ function computeFK(parser,animName,time){
 
       // 世界旋转
       var wRot = inheritRot ? p.wRot + local.rotation : local.rotation;
-      // 世界缩放（不继承时仅用局部缩放，但继承时正确累乘）
-      var wSX = inheritScale ? p.wSX * local.scaleX : (local.scaleX < 0 ? -local.scaleX : local.scaleX);
-      var wSY = inheritScale ? p.wSY * local.scaleY : (local.scaleY < 0 ? -local.scaleY : local.scaleY);
+      // 世界缩放（不继承时直接使用局部缩放值）
+      var wSX = inheritScale ? p.wSX * local.scaleX : local.scaleX;
+      var wSY = inheritScale ? p.wSY * local.scaleY : local.scaleY;
 
       result[bone.name]={wX:wx,wY:wy,wRot:wRot,wSX:wSX,wSY:wSY,length:bone.length};
     }
@@ -796,7 +789,7 @@ var RibbonSolver={
             wPos={x:drv.wX+local.x*Math.cos(dr)-local.y*Math.sin(dr),
                   y:drv.wY+local.x*Math.sin(dr)+local.y*Math.cos(dr)};
             wRot=drv.wRot;
-          }else{ wPos={x:local.x,y:local.y}; wRot=local.rotation; }
+          }else{ wPos={x:local.x,y:local.y}; wRot=0; }
         }else{
           var pn=chain[i-1];
           var pfk=fk0[pn];
@@ -805,7 +798,7 @@ var RibbonSolver={
             wPos={x:pfk.wX+local.x*Math.cos(pr)-local.y*Math.sin(pr),
                   y:pfk.wY+local.x*Math.sin(pr)+local.y*Math.cos(pr)};
             wRot=pfk.wRot;
-          }else{ wPos={x:local.x,y:local.y}; wRot=local.rotation; }
+          }else{ wPos={x:local.x,y:local.y}; wRot=0; }
         }
         var tipAngle=deg2rad(wRot+local.rotation);
         var tipX=wPos.x+Math.cos(tipAngle)*bone.length;
@@ -882,7 +875,7 @@ var RibbonSolver={
           var targetX=animTipX, targetY=animTipY;
 
           // ═══ ③ 摆动 Swing（向上一帧约束端点插值） ═══
-          var effectiveSwing=swing*depthDecayFactor;
+          var effectiveSwing=(1-Math.pow(1-swing,dt*20))*depthDecayFactor;
           targetX+=(st.prevConWX-animTipX)*effectiveSwing;
           targetY+=(st.prevConWY-animTipY)*effectiveSwing;
 
@@ -907,7 +900,7 @@ var RibbonSolver={
           }
 
           // ═══ ⑥ 重力 Gravity ═══
-          if(gravity!==0) targetY+=gravity*dt*depthDecayFactor;
+          if(gravity!==0) targetY-=gravity*dt*depthDecayFactor;
 
           // ═══ ⑦ Look At（2D 瞄准约束 = atan2） ═══
           var dx=targetX-basePos.x;
@@ -949,6 +942,7 @@ function App(){
   this.parser=null;this.chains=[];this.currentChain=[];
   this.previewData=null;this.animName='';this.time=0;
   this.isPlaying=true;this.playSpeed=1;this.lastTick=0;this.mode='original';
+  this._lastDebugFrame=-1;
   this.params={swing:60,inertia:20,damping:50,recovery:20,wind:0,gravity:0,mix:100,fps:20,keyframeSpacing:2,depthDecay:70};
   dbg.init();
   this.cvs=document.getElementById('canvas');
@@ -1170,8 +1164,9 @@ App.prototype._updateBoneList=function(){
   var h='',self=this;
   function render(bone,depth){
     var ic=cs[bone.name],iu=us[bone.name]&&!ic;
-    h+='<div class="bone-item '+(ic?'in-chain':'')+'" data-bone="'+bone.name+'" style="--indent:'+depth*16+'px">';
-    h+='<span class="indent"></span><span class="dot"></span><span class="name">'+bone.name+'</span>';
+    var en=escHtml(bone.name);
+    h+='<div class="bone-item '+(ic?'in-chain':'')+'" data-bone="'+en+'" style="--indent:'+depth*16+'px">';
+    h+='<span class="indent"></span><span class="dot"></span><span class="name">'+en+'</span>';
     if(ic)h+='<span class="chain-badge">选中</span>';
     if(iu)h+='<span class="chain-badge" style="background:#555">已用</span>';
     h+='</div>';
@@ -1438,7 +1433,8 @@ App.prototype._render=function(){
     var frame=clamp(Math.round(this.time*this.previewData.fps),0,this.previewData.totalFrames);
     document.getElementById('status-fps').textContent='帧'+frame+'/'+this.previewData.totalFrames+' '+this.previewData.fps+'fps';
     // 调试面板：显示当前帧各骨骼的 SpringMax 状态
-    if(this.previewData.boneStates&&dbg.el&&dbg.el.style.display!=='none'){
+    if(this.previewData.boneStates&&dbg.el&&dbg.el.style.display!=='none'&&frame!==this._lastDebugFrame){
+      this._lastDebugFrame=frame;
       dbg.clear();dbg.t('SpringMax 状态 (帧 '+frame+')');
       var sim=this.previewData.results[frame];
       for(var ci=0;ci<this.chains.length;ci++){
