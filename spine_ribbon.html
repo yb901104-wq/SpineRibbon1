@@ -884,6 +884,13 @@ var RibbonSolver={
           var velY=(animTipY-st.prevAnimWY)/dt;
           st.inerOffX+=velX*inertia*depthDecayFactor*dt;
           st.inerOffY+=velY*inertia*depthDecayFactor*dt;
+          // 限制惯性累积偏移不超过骨骼长度，防止子骨骼越过父骨骼
+          var maxInerOff=bone.length*1.0;
+          var inerMag=Math.sqrt(st.inerOffX*st.inerOffX+st.inerOffY*st.inerOffY);
+          if(inerMag>maxInerOff){
+            var scale=maxInerOff/inerMag;
+            st.inerOffX*=scale;st.inerOffY*=scale;
+          }
           var dampFactor=Math.exp(-zeta*10*dt);
           st.inerOffX*=dampFactor;
           st.inerOffY*=dampFactor;
@@ -919,13 +926,27 @@ var RibbonSolver={
           // ═══ ⑧ Mix 混合 ═══
           var diff=constrainedRotDeg-animWorldRot;
           while(diff>180)diff-=360;while(diff<-180)diff+=360;
-          // 限制物理偏移角度上限，防止 180° 翻转式异常偏移
-          var maxOffset=120;
+          // 限制单帧物理偏移角度上限，防止骨骼大幅度翻转
+          var maxOffset=60;
           if(diff>maxOffset)diff=maxOffset;
           if(diff<-maxOffset)diff=-maxOffset;
           var physicsOffsetDeg=diff*mix;
           var finalRot=animWorldRot+physicsOffsetDeg;
           var constrainedLocalRot=local.rotation+physicsOffsetDeg;
+
+          // ═══ 子骨骼-父骨骼相对角度约束 ═══
+          // 防止物理偏移使子骨骼方向超过父骨骼，导致链结构折叠/越位
+          if(i>0&&pCon){
+            var parentFinalRot=pCon.wRot;
+            var relAngle=finalRot-parentFinalRot;
+            while(relAngle>180)relAngle-=360;
+            while(relAngle<-180)relAngle+=360;
+            var maxRelAngle=75;
+            if(relAngle>maxRelAngle)relAngle=maxRelAngle;
+            if(relAngle<-maxRelAngle)relAngle=-maxRelAngle;
+            finalRot=parentFinalRot+relAngle;
+            constrainedLocalRot=finalRot-parentWorldRot;
+          }
 
           // ═══ ⑨ 约束后端点 + 世界变换 ═══
           var finalRad=deg2rad(finalRot);

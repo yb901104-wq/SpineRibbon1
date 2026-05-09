@@ -6,7 +6,8 @@
       "Bash(node \"D:/AI_cc/SpineRibbon1/check_syntax.js\")",
       "Bash(node \"D:\\\\AI_cc\\\\SpineRibbon1\\\\check_syntax.js\")",
       "Bash(node \"D:\\\\AI_cc\\\\SpineRibbon1/check_syntax2.js\")",
-      "Bash(node \"D:\\\\AI_cc\\\\SpineRibbon1\\\\check_syntax_final.js\")"
+      "Bash(node \"D:\\\\AI_cc\\\\SpineRibbon1\\\\check_syntax_final.js\")",
+      "Bash(git -C \"d:\\\\AI_cc\\\\SpineRibbon1\" log --oneline -20)"
     ]
   }
 }
