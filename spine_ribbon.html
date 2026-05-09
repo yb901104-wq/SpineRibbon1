@@ -902,15 +902,27 @@ var RibbonSolver={
           // ═══ ⑥ 重力 Gravity ═══
           if(gravity!==0) targetY-=gravity*dt*depthDecayFactor;
 
-          // ═══ ⑦ Look At（2D 瞄准约束 = atan2） ═══
+          // ═══ ⑦ Look At（2D 瞄准约束 = atan2 + 最小距离保护） ═══
           var dx=targetX-basePos.x;
           var dy=targetY-basePos.y;
+          var tipDist=Math.sqrt(dx*dx+dy*dy);
+          var minDist=bone.length*0.3;
+          if(tipDist<minDist){
+            // 端点距基点过近：沿动画方向外推至最小距离，防止 atan2 180° 跨越翻转
+            var safeRad=deg2rad(animWorldRot);
+            dx=Math.cos(safeRad)*minDist;
+            dy=Math.sin(safeRad)*minDist;
+          }
           var constrainedRot=Math.atan2(dy,dx);
           var constrainedRotDeg=rad2deg(constrainedRot);
 
           // ═══ ⑧ Mix 混合 ═══
           var diff=constrainedRotDeg-animWorldRot;
           while(diff>180)diff-=360;while(diff<-180)diff+=360;
+          // 限制物理偏移角度上限，防止 180° 翻转式异常偏移
+          var maxOffset=120;
+          if(diff>maxOffset)diff=maxOffset;
+          if(diff<-maxOffset)diff=-maxOffset;
           var physicsOffsetDeg=diff*mix;
           var finalRot=animWorldRot+physicsOffsetDeg;
           var constrainedLocalRot=local.rotation+physicsOffsetDeg;
