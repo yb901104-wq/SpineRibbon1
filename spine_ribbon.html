@@ -133,20 +133,24 @@ select.anim-select option{background:var(--bg2)}
     <div class="panel" style="border-bottom:none;padding-bottom:6px">
       <div class="panel-title">物理参数</div>
       <div class="param-row">
-        <div class="param-header"><label>摆动</label><input type="range" id="p-inertia" min="0" max="100" value="60" step="1"><span class="val" id="v-inertia">60</span></div>
-        <div class="param-desc">摆动滞后系数。0=完全跟随动画，100=始终滞后在前一位置，值越大飘带越软越拖尾</div>
+        <div class="param-header"><label>柔软</label><input type="range" id="p-inertia" min="0" max="100" value="65" step="1"><span class="val" id="v-inertia">65</span></div>
+        <div class="param-desc">端点滞后强度。0=紧跟动画，100=强拖尾；只决定目标偏移，不会直接把骨骼拉回</div>
       </div>
       <div class="param-row">
-        <div class="param-header"><label>惯性</label><input type="range" id="p-strength" min="0" max="120" value="20" step="1"><span class="val" id="v-strength">20</span></div>
-        <div class="param-desc">速度超调强度。骨骼运动速度 → 惯性超调偏移的映射系数，越大摆动越夸张越有弹性感</div>
+        <div class="param-header"><label>甩动</label><input type="range" id="p-strength" min="0" max="120" value="30" step="1"><span class="val" id="v-strength">30</span></div>
+        <div class="param-desc">动画速度转化为惯性目标偏移的强度。越大，快速转向后的甩出越明显</div>
       </div>
       <div class="param-row">
-        <div class="param-header"><label>阻尼</label><input type="range" id="p-damping" min="5" max="100" value="55" step="1"><span class="val" id="v-damping">55</span></div>
-        <div class="param-desc">阻尼比 ζ(0~1)。0=无阻尼(持续摆动不衰减)，50=中等阻尼(数周期后衰减)，100=临界阻尼(最快回归无振荡)，默认50</div>
+        <div class="param-header"><label>阻尼</label><input type="range" id="p-damping" min="5" max="100" value="50" step="1"><span class="val" id="v-damping">50</span></div>
+        <div class="param-desc">角速度衰减比例。值越大越快停止摆动，值越小越容易持续振荡</div>
       </div>
       <div class="param-row">
-        <div class="param-header"><label>回复</label><input type="range" id="p-mass" min="5" max="100" value="35" step="1"><span class="val" id="v-mass">35</span></div>
-        <div class="param-desc">惯性超调回复速度。越大惯性偏移消退越快骨骼回正越迅速，越小惯性持续越久产生更长的拖尾摆动</div>
+        <div class="param-header"><label>惯性衰减</label><input type="range" id="p-inertia-decay" min="0" max="100" value="50" step="1"><span class="val" id="v-inertia-decay">50</span></div>
+        <div class="param-desc">甩动产生的惯性目标偏移消退速度。值越大，甩出去的外力越快消失；不会直接阻尼骨骼角速度</div>
+      </div>
+      <div class="param-row">
+        <div class="param-header"><label>弹性</label><input type="range" id="p-mass" min="5" max="100" value="30" step="1"><span class="val" id="v-mass">30</span></div>
+        <div class="param-desc">弹簧回拉强度。越大越快追向目标角度，越小越松软、回摆周期越长</div>
       </div>
       <div class="param-row">
         <div class="param-header"><label>风力</label><input type="range" id="p-wind" min="-100" max="100" value="0" step="2"><span class="val" id="v-wind">0</span></div>
@@ -163,6 +167,10 @@ select.anim-select option{background:var(--bg2)}
       <div class="param-row">
         <div class="param-header"><label>深度衰减</label><input type="range" id="p-depth-decay" min="0" max="100" value="70" step="1"><span class="val" id="v-depth-decay">70</span></div>
         <div class="param-desc">链深度衰减系数。0=仅根骨骼响应，100=全链均匀。默认70（depth1=70%, depth2=49%, depth3=34%）</div>
+      </div>
+      <div class="param-row">
+        <div class="param-header"><label>传导</label><input type="range" id="p-propagation" min="0" max="100" value="50" step="1"><span class="val" id="v-propagation">50</span></div>
+        <div class="param-desc">父骨骼角加速度传给子骨骼的比例。越大，甩动会更明显地沿链向末端传递</div>
       </div>
       <div class="panel-title" style="margin-top:10px">解算设置</div>
       <div class="param-row">
@@ -857,7 +865,7 @@ Renderer.prototype.hitTest=function(wx,wy,fk,parser){
 };
 
 // ════════════════════════════════════════════════════════
-//  RIBBON SOLVER 2D  — 基于 SpringMax 原理的 Lerp 飘带解算器
+//  RIBBON SOLVER 2D  — 端点目标 + 二阶角度弹簧飘带解算器
 //
 //  核心架构（源自 SpringMax 技术文档）：
 //    所有效果都是对"目标端点位置"的偏移操作，偏移量简单叠加，
@@ -866,13 +874,17 @@ Renderer.prototype.hitTest=function(wx,wy,fk,parser){
 //  【状态模型】（每骨骼, 跨帧持久）
 //    prevConWX/Y    - 上一帧约束后端点世界位置（用于 Swing 摆动插值）
 //    prevAnimWX/Y   - 上一帧纯动画端点世界位置（用于计算速度）
-//    inerOffX/Y     - 累积惯性超调偏移量（每帧衰减回复）
+//    inerOffX/Y     - 累积惯性超调偏移量（用于生成目标角）
+//    angleOffset    - 当前物理角度偏移
+//    angularVelocity- 当前角速度
 //
 //  【参数映射】
-//    swing    摆动   [0-100]   滞后/跟随系数。0=紧跟动画, 100=停在前一位置
-//    inertia  惯性   [0-120]   速度超调强度。运动越快偏移越大
-//    damping  阻尼   [5-100]   振荡抑制。越高摆动衰减越快
-//    recovery 回复   [5-100]   惯性超调回复速度。越高回复越快
+//    swing    柔软   [0-100]   端点滞后强度。0=紧跟动画, 100=强拖尾
+//    inertia  甩动   [0-120]   速度超调强度。运动越快偏移越大
+//    damping  阻尼   [5-100]   角速度衰减。越高摆动越快停止
+//    inertiaDecay 惯性衰减 [0-100] 甩动产生的惯性目标偏移消退速度
+//    stiffness 弹性  [5-100]   回到原始姿态(0度锚点)的弹簧强度
+//    propagation 传导 [0-100]  父骨骼角加速度传给子骨骼的比例
 //    wind     风力   [-100,100] 世界X轴偏移，100约等于半个骨骼长度
 //    gravity  重力   [-100,100] 世界Y轴偏移，100约等于半个骨骼长度（正值向下）
 //    mix      混合   [0-100]   LookAt结果与动画旋转的混合比
@@ -883,11 +895,11 @@ Renderer.prototype.hitTest=function(wx,wy,fk,parser){
 //    ① 骨骼基点: 父骨骼约束后世界变换 + FK到本骨骼（链根=驱动骨骼FK）
 //    ② 动画端点: basePos + direction(animWorldRot) * bone.length
 //    ③ Swing 摆动偏移: targetTip += (prevTip - animTip) * swing × depthDecay^depth
-//    ④ Inertia 惯性偏移: velocity→超调累积→衰减回复
+//    ④ Inertia 惯性偏移: velocity→超调累积→阻尼衰减
 //    ⑤ Wind/Gravity: 方向偏移, depthDecay 衰减
 //    ⑥ LookAt: constrainedRot = atan2(targetTip.y-basePos.y, targetTip.x-basePos.x)
-//    ⑦ Mix: finalRot = animRot + (constrainedRot - animRot) × mix
-//    ⑧ 传播: 父约束后旋转 → 子骨骼基点
+//    ⑦ 弹簧: 每根骨骼围绕原始姿态0度回弹，目标偏移只作为外力输入
+//    ⑧ 传播: 父约束后旋转与角加速度 → 子骨骼基点和角速度
 // ════════════════════════════════════════════════════════
 var RibbonSolver={
   simulate:function(parser,animName,chains,params){
@@ -899,7 +911,9 @@ var RibbonSolver={
     var swing    = (params.swing  !=null?params.swing  :50)/100;
     var inertia  = (params.inertia!=null?params.inertia :80)/100;
     var zeta     = (params.damping!=null?params.damping:50)/100;
-    var recovery = (params.recovery!=null?params.recovery:10)/100;
+    var inertiaDecay=(params.inertiaDecay!=null?params.inertiaDecay:50)/100;
+    var stiffness= (params.stiffness!=null?params.stiffness:(params.recovery!=null?params.recovery:35))/100;
+    var propagation=(params.propagation!=null?params.propagation:45)/100;
     var mix      = (params.mix    !=null?params.mix    :100)/100;
     var wind     = params.wind    !=null?params.wind    :0;
     var gravity  = params.gravity !=null?params.gravity :0;
@@ -934,6 +948,7 @@ var RibbonSolver={
           prevConWX:tipX, prevConWY:tipY,
           prevAnimWX:tipX, prevAnimWY:tipY,
           inerOffX:0, inerOffY:0,
+          angleOffset:0, angularVelocity:0, prevAngleOffset:0,
           depth:i
         };
       }
@@ -994,7 +1009,7 @@ var RibbonSolver={
           var animTipX=basePos.x+Math.cos(deg2rad(animWorldRot))*bone.length;
           var animTipY=basePos.y+Math.sin(deg2rad(animWorldRot))*bone.length;
 
-          // ═══ 目标端点（SpringMax 统一偏移） ═══
+          // ═══ 目标端点（统一偏移） ═══
           var targetX=animTipX, targetY=animTipY;
 
           // ═══ ③ 摆动 Swing（向上一帧约束端点插值） ═══
@@ -1002,7 +1017,7 @@ var RibbonSolver={
           targetX+=(st.prevConWX-animTipX)*effectiveSwing;
           targetY+=(st.prevConWY-animTipY)*effectiveSwing;
 
-          // ═══ ④ 惯性 Inertia（速度超调 + 阻尼 + 衰减回复） ═══
+          // ═══ ④ 惯性 Inertia（速度超调 + 阻尼衰减） ═══
           var velX=(animTipX-st.prevAnimWX)/dt;
           var velY=(animTipY-st.prevAnimWY)/dt;
           st.inerOffX+=velX*inertia*depthDecayFactor*dt;
@@ -1014,12 +1029,9 @@ var RibbonSolver={
             var scale=maxInerOff/inerMag;
             st.inerOffX*=scale;st.inerOffY*=scale;
           }
-          var dampFactor=Math.exp(-zeta*10*dt);
+          var dampFactor=Math.exp(-inertiaDecay*8*dt);
           st.inerOffX*=dampFactor;
           st.inerOffY*=dampFactor;
-          var recFact=Math.max(0,1-recovery*dt);
-          st.inerOffX*=recFact;
-          st.inerOffY*=recFact;
           targetX+=st.inerOffX;
           targetY+=st.inerOffY;
 
@@ -1046,14 +1058,37 @@ var RibbonSolver={
           var constrainedRot=Math.atan2(dy,dx);
           var constrainedRotDeg=rad2deg(constrainedRot);
 
-          // ═══ ⑧ Mix 混合 ═══
+          // ═══ ⑧ 二阶角度弹簧（以原始姿态0度为回弹中线） ═══
           var diff=constrainedRotDeg-animWorldRot;
           while(diff>180)diff-=360;while(diff<-180)diff+=360;
           // 限制单帧物理偏移角度上限，防止骨骼大幅度翻转
           var maxOffset=60;
           if(diff>maxOffset){diff=maxOffset;diag.offsetClampHits++;}
           if(diff<-maxOffset){diff=-maxOffset;diag.offsetClampHits++;}
-          var physicsOffsetDeg=diff*mix;
+
+          var prevOffset=st.angleOffset;
+          var springFreq=3.5+stiffness*16;
+          var springK=springFreq*springFreq;
+          // 弹簧锚点始终是0度：被外力甩开后围绕原始姿态来回衰减。
+          // diff 只作为当前帧外部驱动力，不再作为弹簧追逐的中线。
+          var springAccel=-springK*st.angleOffset;
+          var driveGain=springFreq*(1.5+swing*1.5+inertia*2.0);
+          var driveAccel=driveGain*diff;
+          var dampingAccel=2*zeta*springFreq*st.angularVelocity;
+          var parentDrive=0;
+          if(i>0&&pCon&&pCon._angAccel!=null){
+            parentDrive=pCon._angAccel*propagation*depthDecayFactor*0.35;
+          }
+          var angAccel=springAccel-dampingAccel+driveAccel+parentDrive;
+          st.angularVelocity+=angAccel*dt;
+          var maxAngVel=720;
+          if(st.angularVelocity>maxAngVel)st.angularVelocity=maxAngVel;
+          if(st.angularVelocity<-maxAngVel)st.angularVelocity=-maxAngVel;
+          st.angleOffset+=st.angularVelocity*dt;
+          if(st.angleOffset>maxOffset){st.angleOffset=maxOffset;st.angularVelocity*=0.35;diag.offsetClampHits++;}
+          if(st.angleOffset<-maxOffset){st.angleOffset=-maxOffset;st.angularVelocity*=0.35;diag.offsetClampHits++;}
+
+          var physicsOffsetDeg=st.angleOffset*mix;
           var finalRot=animWorldRot+physicsOffsetDeg;
           var constrainedLocalRot=local.rotation+physicsOffsetDeg;
 
@@ -1069,7 +1104,14 @@ var RibbonSolver={
             if(relAngle<-maxRelAngle){relAngle=-maxRelAngle;diag.relClampHits++;}
             finalRot=parentFinalRot+relAngle;
             constrainedLocalRot=finalRot-parentWorldRot;
+            var clampedOffset=normalizeAngle(finalRot-animWorldRot);
+            st.angleOffset=mix>0.001?clampedOffset/mix:0;
+            physicsOffsetDeg=clampedOffset*mix;
           }
+
+          var stateAngVel=(st.angleOffset-prevOffset)/dt;
+          var stateAngAccel=(stateAngVel-(st.prevAngVel||0))/dt;
+          st.prevAngVel=stateAngVel;
 
           // ═══ ⑨ 约束后端点 + 世界变换 ═══
           var finalRad=deg2rad(finalRot);
@@ -1077,7 +1119,7 @@ var RibbonSolver={
           var conTipY=basePos.y+Math.sin(finalRad)*bone.length;
 
           // 直接存储基点和世界旋转（finalRot 已包含父+物理偏移，避免重复累加）
-          results[frame][bn]={wX:basePos.x,wY:basePos.y,wRot:finalRot,wSX:baseTr.wSX,wSY:baseTr.wSY,_lRot:constrainedLocalRot,_lx:local.x,_ly:local.y,_lSX:local.scaleX,_lSY:local.scaleY};
+          results[frame][bn]={wX:basePos.x,wY:basePos.y,wRot:finalRot,wSX:baseTr.wSX,wSY:baseTr.wSY,_lRot:constrainedLocalRot,_lx:local.x,_ly:local.y,_lSX:local.scaleX,_lSY:local.scaleY,_angVel:stateAngVel,_angAccel:stateAngAccel};
 
           // ═══ ⑩ 更新状态供下一帧使用 ═══
           st.prevConWX=conTipX;
@@ -1099,7 +1141,7 @@ function App(){
   this.previewData=null;this.animName='';this.time=0;
   this.isPlaying=true;this.playSpeed=1;this.lastTick=0;this.mode='original';
   this._lastDebugFrame=-1;
-  this.params={swing:60,inertia:20,damping:55,recovery:35,wind:0,gravity:0,mix:100,fps:30,keyframeSpacing:2,depthDecay:70};
+  this.params={swing:65,inertia:30,damping:50,inertiaDecay:50,stiffness:30,propagation:50,wind:0,gravity:0,mix:100,fps:30,keyframeSpacing:2,depthDecay:70};
   dbg.init();
   this.cvs=document.getElementById('canvas');
   this.R=new Renderer(this.cvs);this.R.resize();
@@ -1158,13 +1200,15 @@ App.prototype._bindUI=function(){
     ['p-inertia','swing','v-inertia',function(v){return v;}],
     ['p-strength','inertia','v-strength',function(v){return v;}],
     ['p-damping','damping','v-damping',function(v){return v;}],
-    ['p-mass','recovery','v-mass',function(v){return v;}],
+    ['p-inertia-decay','inertiaDecay','v-inertia-decay',function(v){return v;}],
+    ['p-mass','stiffness','v-mass',function(v){return v;}],
     ['p-wind','wind','v-wind',function(v){return v;}],
     ['p-gravity','gravity','v-gravity',function(v){return v;}],
     ['p-mix','mix','v-mix',function(v){return v;}],
     ['p-fps','fps','v-fps',function(v){return v;}],
     ['p-keyframe','keyframeSpacing','v-keyframe',function(v){return v;}],
-    ['p-depth-decay','depthDecay','v-depth-decay',function(v){return v;}]
+    ['p-depth-decay','depthDecay','v-depth-decay',function(v){return v;}],
+    ['p-propagation','propagation','v-propagation',function(v){return v;}]
   ];
   for(var pi=0;pi<pm.length;pi++){
     (function(id,key,vid,fmt){
@@ -1608,10 +1652,10 @@ App.prototype._render=function(){
   if(this.mode==='simulated'&&this.previewData){
     var frame=clamp(Math.round(this.time*this.previewData.fps),0,this.previewData.totalFrames);
     document.getElementById('status-fps').textContent='帧'+frame+'/'+this.previewData.totalFrames+' '+this.previewData.fps+'fps';
-    // 调试面板：显示当前帧各骨骼的 SpringMax 状态
+    // 调试面板：显示当前帧各骨骼的角度弹簧状态
     if(this.previewData.boneStates&&dbg.el&&dbg.el.style.display!=='none'&&frame!==this._lastDebugFrame){
       this._lastDebugFrame=frame;
-      dbg.clear();dbg.t('SpringMax 状态 (帧 '+frame+')');
+      dbg.clear();dbg.t('角度弹簧状态 (帧 '+frame+')');
       var sim=this.previewData.results[frame];
       for(var ci=0;ci<this.chains.length;ci++){
         for(var i=0;i<this.chains[ci].length;i++){
@@ -1622,7 +1666,7 @@ App.prototype._render=function(){
             var dr=normalizeAngle(lr-(bone?bone.rotation:0));
             var st=this.previewData.boneStates[bn];
             var extra='';
-            if(st) extra=' | inrOff=('+st.inerOffX.toFixed(1)+','+st.inerOffY.toFixed(1)+')';
+            if(st) extra=' | vel='+(sim[bn]._angVel||0).toFixed(1)+' | inrOff=('+st.inerOffX.toFixed(1)+','+st.inerOffY.toFixed(1)+')';
             dbg.l('"'+bn+'" dr='+dr.toFixed(2)+extra);
           }
         }
