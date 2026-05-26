@@ -137,24 +137,24 @@ select.anim-select option{background:var(--bg2)}
         <div class="param-desc">摆动滞后系数。0=完全跟随动画，100=始终滞后在前一位置，值越大飘带越软越拖尾</div>
       </div>
       <div class="param-row">
-        <div class="param-header"><label>惯性</label><input type="range" id="p-strength" min="0" max="200" value="20" step="1"><span class="val" id="v-strength">20</span></div>
+        <div class="param-header"><label>惯性</label><input type="range" id="p-strength" min="0" max="120" value="20" step="1"><span class="val" id="v-strength">20</span></div>
         <div class="param-desc">速度超调强度。骨骼运动速度 → 惯性超调偏移的映射系数，越大摆动越夸张越有弹性感</div>
       </div>
       <div class="param-row">
-        <div class="param-header"><label>阻尼</label><input type="range" id="p-damping" min="0" max="100" value="50" step="1"><span class="val" id="v-damping">50</span></div>
+        <div class="param-header"><label>阻尼</label><input type="range" id="p-damping" min="5" max="100" value="55" step="1"><span class="val" id="v-damping">55</span></div>
         <div class="param-desc">阻尼比 ζ(0~1)。0=无阻尼(持续摆动不衰减)，50=中等阻尼(数周期后衰减)，100=临界阻尼(最快回归无振荡)，默认50</div>
       </div>
       <div class="param-row">
-        <div class="param-header"><label>回复</label><input type="range" id="p-mass" min="1" max="100" value="20" step="1"><span class="val" id="v-mass">20</span></div>
+        <div class="param-header"><label>回复</label><input type="range" id="p-mass" min="5" max="100" value="35" step="1"><span class="val" id="v-mass">35</span></div>
         <div class="param-desc">惯性超调回复速度。越大惯性偏移消退越快骨骼回正越迅速，越小惯性持续越久产生更长的拖尾摆动</div>
       </div>
       <div class="param-row">
-        <div class="param-header"><label>风力</label><input type="range" id="p-wind" min="-500" max="500" value="0" step="5"><span class="val" id="v-wind">0</span></div>
-        <div class="param-desc">沿世界 X 轴恒定力。正值向右，直接作用于端点位置偏移</div>
+        <div class="param-header"><label>风力</label><input type="range" id="p-wind" min="-100" max="100" value="0" step="2"><span class="val" id="v-wind">0</span></div>
+        <div class="param-desc">沿世界 X 轴的长度归一化偏移。正值向右，100 约等于半个骨骼长度</div>
       </div>
       <div class="param-row">
-        <div class="param-header"><label>重力</label><input type="range" id="p-gravity" min="-500" max="500" value="0" step="5"><span class="val" id="v-gravity">0</span></div>
-        <div class="param-desc">沿世界 Y 轴恒定力。正值向下，负值向上（Spine坐标系Y上正）</div>
+        <div class="param-header"><label>重力</label><input type="range" id="p-gravity" min="-100" max="100" value="0" step="2"><span class="val" id="v-gravity">0</span></div>
+        <div class="param-desc">沿世界 Y 轴的长度归一化偏移。正值向下，100 约等于半个骨骼长度</div>
       </div>
       <div class="param-row">
         <div class="param-header"><label>混合</label><input type="range" id="p-mix" min="0" max="100" value="100" step="1"><span class="val" id="v-mix">100</span></div>
@@ -166,7 +166,7 @@ select.anim-select option{background:var(--bg2)}
       </div>
       <div class="panel-title" style="margin-top:10px">解算设置</div>
       <div class="param-row">
-        <div class="param-header"><label>解算帧率</label><input type="range" id="p-fps" min="15" max="120" value="20" step="5"><span class="val" id="v-fps">20</span></div>
+        <div class="param-header"><label>解算帧率</label><input type="range" id="p-fps" min="15" max="120" value="30" step="5"><span class="val" id="v-fps">30</span></div>
         <div class="param-desc">物理模拟子步帧率，建议与动画帧率一致</div>
       </div>
       <div class="param-row">
@@ -870,11 +870,11 @@ Renderer.prototype.hitTest=function(wx,wy,fk,parser){
 //
 //  【参数映射】
 //    swing    摆动   [0-100]   滞后/跟随系数。0=紧跟动画, 100=停在前一位置
-//    inertia  惯性   [0-200]   速度超调强度。运动越快偏移越大
-//    damping  阻尼   [0-100]   振荡抑制。越高摆动衰减越快
-//    recovery 回复   [1-100]   惯性超调回复速度。越高回复越快
-//    wind     风力   [-500,500] 风的世界X轴常量力
-//    gravity  重力   [-500,500] 重力世界Y轴常量力（正值向下）
+//    inertia  惯性   [0-120]   速度超调强度。运动越快偏移越大
+//    damping  阻尼   [5-100]   振荡抑制。越高摆动衰减越快
+//    recovery 回复   [5-100]   惯性超调回复速度。越高回复越快
+//    wind     风力   [-100,100] 世界X轴偏移，100约等于半个骨骼长度
+//    gravity  重力   [-100,100] 世界Y轴偏移，100约等于半个骨骼长度（正值向下）
 //    mix      混合   [0-100]   LookAt结果与动画旋转的混合比
 //    depthDecay 衰减 [0-100]   链深度衰减系数。深度N次方
 //    fps      帧率   [15-120]  物理子步帧率
@@ -905,6 +905,7 @@ var RibbonSolver={
     var gravity  = params.gravity !=null?params.gravity :0;
     var depthDecay= (params.depthDecay!=null?params.depthDecay:70)/100;
     var totalFrames = Math.ceil(anim.duration*fps);
+    var diag={offsetClampHits:0,relClampHits:0,totalSamples:0};
 
     // ── 初始化：每骨骼持久状态 ──
     var boneStates={};
@@ -969,6 +970,7 @@ var RibbonSolver={
           var st=boneStates[bn];
           var local=parser.sampleBone(bn,animName,time);
           var depthDecayFactor=Math.pow(depthDecay,st.depth);
+          diag.totalSamples++;
 
           // ═══ ① 骨骼基点位置（由父骨骼约束后变换决定） ═══
           var basePos;
@@ -1024,11 +1026,11 @@ var RibbonSolver={
           // ═══ ⑤ 风力 Wind（方向性偏移 + Sin 波动） ═══
           if(wind!==0){
             var windPhase=Math.sin(time*3.0+st.depth*1.5);
-            targetX+=wind*dt*depthDecayFactor*(0.5+0.5*windPhase);
+            targetX+=(wind/200)*bone.length*depthDecayFactor*(0.5+0.5*windPhase);
           }
 
           // ═══ ⑥ 重力 Gravity ═══
-          if(gravity!==0) targetY-=gravity*dt*depthDecayFactor;
+          if(gravity!==0) targetY-=(gravity/200)*bone.length*depthDecayFactor;
 
           // ═══ ⑦ Look At（2D 瞄准约束 = atan2 + 最小距离保护） ═══
           var dx=targetX-basePos.x;
@@ -1049,8 +1051,8 @@ var RibbonSolver={
           while(diff>180)diff-=360;while(diff<-180)diff+=360;
           // 限制单帧物理偏移角度上限，防止骨骼大幅度翻转
           var maxOffset=60;
-          if(diff>maxOffset)diff=maxOffset;
-          if(diff<-maxOffset)diff=-maxOffset;
+          if(diff>maxOffset){diff=maxOffset;diag.offsetClampHits++;}
+          if(diff<-maxOffset){diff=-maxOffset;diag.offsetClampHits++;}
           var physicsOffsetDeg=diff*mix;
           var finalRot=animWorldRot+physicsOffsetDeg;
           var constrainedLocalRot=local.rotation+physicsOffsetDeg;
@@ -1063,8 +1065,8 @@ var RibbonSolver={
             while(relAngle>180)relAngle-=360;
             while(relAngle<-180)relAngle+=360;
             var maxRelAngle=75;
-            if(relAngle>maxRelAngle)relAngle=maxRelAngle;
-            if(relAngle<-maxRelAngle)relAngle=-maxRelAngle;
+            if(relAngle>maxRelAngle){relAngle=maxRelAngle;diag.relClampHits++;}
+            if(relAngle<-maxRelAngle){relAngle=-maxRelAngle;diag.relClampHits++;}
             finalRot=parentFinalRot+relAngle;
             constrainedLocalRot=finalRot-parentWorldRot;
           }
@@ -1085,7 +1087,7 @@ var RibbonSolver={
         }
       }
     }
-    return{results:results,boneStates:boneStates,totalFrames:totalFrames,fps:fps,duration:anim.duration};
+    return{results:results,boneStates:boneStates,totalFrames:totalFrames,fps:fps,duration:anim.duration,diag:diag};
   }
 };
 
@@ -1097,7 +1099,7 @@ function App(){
   this.previewData=null;this.animName='';this.time=0;
   this.isPlaying=true;this.playSpeed=1;this.lastTick=0;this.mode='original';
   this._lastDebugFrame=-1;
-  this.params={swing:60,inertia:20,damping:50,recovery:20,wind:0,gravity:0,mix:100,fps:20,keyframeSpacing:2,depthDecay:70};
+  this.params={swing:60,inertia:20,damping:55,recovery:35,wind:0,gravity:0,mix:100,fps:30,keyframeSpacing:2,depthDecay:70};
   dbg.init();
   this.cvs=document.getElementById('canvas');
   this.R=new Renderer(this.cvs);this.R.resize();
@@ -1409,7 +1411,19 @@ App.prototype._simulate=function(){
       var result=RibbonSolver.simulate(self.parser,self.animName,self.chains,self.params);
       if(!result){self._status('解算失败','err');document.getElementById('btn-simulate').disabled=false;return;}
       self.previewData=result;self.mode='simulated';self.time=0;
-      self._status('解算完成: '+result.totalFrames+'帧 '+result.duration.toFixed(2)+'s ('+(performance.now()-t0).toFixed(0)+'ms)','ok');
+      var diag=result.diag||{};
+      var clampHits=(diag.offsetClampHits||0)+(diag.relClampHits||0);
+      var clampRate=diag.totalSamples?clampHits/diag.totalSamples:0;
+      var msg='解算完成: '+result.totalFrames+'帧 '+result.duration.toFixed(2)+'s ('+(performance.now()-t0).toFixed(0)+'ms)';
+      if(clampRate>0.08){
+        msg+=' | 参数过强，已大量限制';
+        self._status(msg,'err');
+      }else if(clampHits>0){
+        msg+=' | 少量限制';
+        self._status(msg,'warn');
+      }else{
+        self._status(msg,'ok');
+      }
     }catch(err){console.error(err);self._status('解算出错: '+err.message,'err');}
     document.getElementById('btn-simulate').disabled=false;
   },30);
