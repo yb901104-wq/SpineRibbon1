@@ -133,25 +133,30 @@ select.anim-select option{background:var(--bg2)}
     <div class="panel" style="border-bottom:none;padding-bottom:6px">
       <div class="panel-title">物理参数</div>
       <div class="param-row">
-        <div class="param-header"><label>柔软</label><input type="range" id="p-inertia" min="0" max="100" value="65" step="1"><span class="val" id="v-inertia">65</span></div>
-        <div class="param-desc">端点滞后强度。0=紧跟动画，100=强拖尾；只决定目标偏移，不会直接把骨骼拉回</div>
+        <div class="param-header"><label>摆幅</label><input type="range" id="p-amplitude" min="0" max="200" value="80" step="1"><span class="val" id="v-amplitude">80</span></div>
+        <div class="param-desc">父骨骼运动注入到飘带的主驱动力大小。越大，第一次被甩出的角度越大</div>
       </div>
       <div class="param-row">
-        <div class="param-header"><label>甩动</label><input type="range" id="p-strength" min="0" max="120" value="30" step="1"><span class="val" id="v-strength">30</span></div>
-        <div class="param-desc">动画速度转化为惯性目标偏移的强度。越大，快速转向后的甩出越明显</div>
+        <div class="param-header"><label>峰值时间</label><input type="range" id="p-peak" min="-12" max="12" value="0" step="1"><span class="val" id="v-peak">0帧</span></div>
+        <div class="param-desc">第一次反向峰值相对父骨骼运动的时间偏移。正值更晚，负值更早</div>
       </div>
       <div class="param-row">
-        <div class="param-header"><label>阻尼</label><input type="range" id="p-damping" min="5" max="100" value="50" step="1"><span class="val" id="v-damping">50</span></div>
-        <div class="param-desc">角速度衰减比例。值越大越快停止摆动，值越小越容易持续振荡</div>
+        <div class="param-header"><label>传递倍率</label><input type="range" id="p-transfer" min="50" max="150" value="85" step="1"><span class="val" id="v-transfer">85%</span></div>
+        <div class="param-desc">摆幅沿骨骼链逐节传递的倍率。低于100逐节减小，高于100逐节放大</div>
       </div>
       <div class="param-row">
-        <div class="param-header"><label>惯性衰减</label><input type="range" id="p-inertia-decay" min="0" max="100" value="50" step="1"><span class="val" id="v-inertia-decay">50</span></div>
-        <div class="param-desc">甩动产生的惯性目标偏移消退速度。值越大，甩出去的外力越快消失；不会直接阻尼骨骼角速度</div>
+        <div class="param-header"><label>摆动周期</label><input type="range" id="p-period" min="4" max="48" value="18" step="1"><span class="val" id="v-period">18帧</span></div>
+        <div class="param-desc">钟摆完成一次来回的时间。值越大摆得越慢，值越小摆得越快</div>
       </div>
       <div class="param-row">
-        <div class="param-header"><label>弹性</label><input type="range" id="p-mass" min="5" max="100" value="30" step="1"><span class="val" id="v-mass">30</span></div>
-        <div class="param-desc">弹簧回拉强度。越大越快追向目标角度，越小越松软、回摆周期越长</div>
+        <div class="param-header"><label>帧偏移</label><input type="range" id="p-frame-offset" min="0" max="12" value="2" step="1"><span class="val" id="v-frame-offset">2帧</span></div>
+        <div class="param-desc">每节子骨骼比上一节延后接收驱动力的帧数，用于形成链条波浪感</div>
       </div>
+      <div class="param-row">
+        <div class="param-header"><label>衰减</label><input type="range" id="p-damping" min="0" max="100" value="55" step="1"><span class="val" id="v-damping">55</span></div>
+        <div class="param-desc">每次来回后摆幅减小的速度。值越大越快停下，值越小越容易持续摆动</div>
+      </div>
+      <div class="panel-title" style="margin-top:10px">高级参数</div>
       <div class="param-row">
         <div class="param-header"><label>风力</label><input type="range" id="p-wind" min="-100" max="100" value="0" step="2"><span class="val" id="v-wind">0</span></div>
         <div class="param-desc">沿世界 X 轴的长度归一化偏移。正值向右，100 约等于半个骨骼长度</div>
@@ -163,14 +168,6 @@ select.anim-select option{background:var(--bg2)}
       <div class="param-row">
         <div class="param-header"><label>混合</label><input type="range" id="p-mix" min="0" max="100" value="100" step="1"><span class="val" id="v-mix">100</span></div>
         <div class="param-desc">物理偏移混合比例。100=完全物理，0=无物理效果（可做淡入淡出）</div>
-      </div>
-      <div class="param-row">
-        <div class="param-header"><label>深度衰减</label><input type="range" id="p-depth-decay" min="0" max="100" value="70" step="1"><span class="val" id="v-depth-decay">70</span></div>
-        <div class="param-desc">链深度衰减系数。0=仅根骨骼响应，100=全链均匀。默认70（depth1=70%, depth2=49%, depth3=34%）</div>
-      </div>
-      <div class="param-row">
-        <div class="param-header"><label>传导</label><input type="range" id="p-propagation" min="0" max="100" value="50" step="1"><span class="val" id="v-propagation">50</span></div>
-        <div class="param-desc">父骨骼角加速度传给子骨骼的比例。越大，甩动会更明显地沿链向末端传递</div>
       </div>
       <div class="panel-title" style="margin-top:10px">解算设置</div>
       <div class="param-row">
@@ -879,12 +876,12 @@ Renderer.prototype.hitTest=function(wx,wy,fk,parser){
 //    angularVelocity- 当前角速度
 //
 //  【参数映射】
-//    swing    柔软   [0-100]   端点滞后强度。0=紧跟动画, 100=强拖尾
-//    inertia  甩动   [0-120]   速度超调强度。运动越快偏移越大
-//    damping  阻尼   [5-100]   角速度衰减。越高摆动越快停止
-//    inertiaDecay 惯性衰减 [0-100] 甩动产生的惯性目标偏移消退速度
-//    stiffness 弹性  [5-100]   回到原始姿态(0度锚点)的弹簧强度
-//    propagation 传导 [0-100]  父骨骼角加速度传给子骨骼的比例
+//    amplitude 摆幅 [0-200] 父骨骼运动注入到飘带的主驱动力大小
+//    peakOffset 峰值时间 [-12,12帧] 驱动力相位偏移，正值更晚，负值更早
+//    transfer 传递倍率 [50-150%] 父级驱动力沿链逐节传递的倍率
+//    period 摆动周期 [4-48帧] 钟摆完成一次来回的时间
+//    frameOffset 帧偏移 [0-12帧] 每深入一节额外延迟接收父级驱动力的帧数
+//    damping 衰减 [0-100] 角速度衰减。越高摆动越快停止
 //    wind     风力   [-100,100] 世界X轴偏移，100约等于半个骨骼长度
 //    gravity  重力   [-100,100] 世界Y轴偏移，100约等于半个骨骼长度（正值向下）
 //    mix      混合   [0-100]   LookAt结果与动画旋转的混合比
@@ -908,12 +905,15 @@ var RibbonSolver={
 
     var fps      = params.fps||20;
     var dt       = 1/fps;
-    var swing    = (params.swing  !=null?params.swing  :50)/100;
-    var inertia  = (params.inertia!=null?params.inertia :80)/100;
-    var zeta     = (params.damping!=null?params.damping:50)/100;
-    var inertiaDecay=(params.inertiaDecay!=null?params.inertiaDecay:50)/100;
-    var stiffness= (params.stiffness!=null?params.stiffness:(params.recovery!=null?params.recovery:35))/100;
-    var propagation=(params.propagation!=null?params.propagation:45)/100;
+    var amplitude=params.amplitude!=null?params.amplitude:80;
+    var peakOffset=params.peakOffset!=null?params.peakOffset:0;
+    var transfer=(params.transfer!=null?params.transfer:85)/100;
+    var periodFrames=params.period!=null?params.period:18;
+    var frameOffset=params.frameOffset!=null?params.frameOffset:2;
+    var zeta     = (params.damping!=null?params.damping:55)/100;
+    var swing    = 0.65;
+    var inertia  = 0.30;
+    var inertiaDecay=0.50;
     var mix      = (params.mix    !=null?params.mix    :100)/100;
     var wind     = params.wind    !=null?params.wind    :0;
     var gravity  = params.gravity !=null?params.gravity :0;
@@ -949,6 +949,7 @@ var RibbonSolver={
           prevAnimWX:tipX, prevAnimWY:tipY,
           inerOffX:0, inerOffY:0,
           angleOffset:0, angularVelocity:0, prevAngleOffset:0,
+          driveHistory:[], parentDriveHistory:[],
           depth:i
         };
       }
@@ -1067,17 +1068,37 @@ var RibbonSolver={
           if(diff<-maxOffset){diff=-maxOffset;diag.offsetClampHits++;}
 
           var prevOffset=st.angleOffset;
-          var springFreq=3.5+stiffness*16;
+          var springFreq=(Math.PI*2)/Math.max(1/120,periodFrames/fps);
           var springK=springFreq*springFreq;
+          st.driveHistory.push(diff);
+          var maxPeakFrames=Math.abs(peakOffset)+2;
+          while(st.driveHistory.length>maxPeakFrames+4)st.driveHistory.shift();
+          var phasedDiff=diff;
+          if(peakOffset>0){
+            var driveIdx=st.driveHistory.length-1-Math.round(peakOffset);
+            phasedDiff=driveIdx>=0?st.driveHistory[driveIdx]:st.driveHistory[0];
+          }else if(peakOffset<0){
+            var prevDiff=st.driveHistory.length>1?st.driveHistory[st.driveHistory.length-2]:diff;
+            phasedDiff=diff+(diff-prevDiff)*Math.abs(peakOffset);
+          }
           // 弹簧锚点始终是0度：被外力甩开后围绕原始姿态来回衰减。
           // diff 只作为当前帧外部驱动力，不再作为弹簧追逐的中线。
           var springAccel=-springK*st.angleOffset;
-          var driveGain=springFreq*(1.5+swing*1.5+inertia*2.0);
-          var driveAccel=driveGain*diff;
+          var driveGain=springFreq*(amplitude/10);
+          var driveDepthFactor=Math.pow(transfer,st.depth);
+          var driveAccel=driveGain*phasedDiff*driveDepthFactor;
           var dampingAccel=2*zeta*springFreq*st.angularVelocity;
           var parentDrive=0;
           if(i>0&&pCon&&pCon._angAccel!=null){
-            parentDrive=pCon._angAccel*propagation*depthDecayFactor*0.35;
+            var rawParentDrive=pCon._angAccel;
+            st.parentDriveHistory.push(rawParentDrive);
+            var maxLagFrames=Math.ceil(frameOffset*Math.max(1,st.depth))+2;
+            while(st.parentDriveHistory.length>maxLagFrames+4)st.parentDriveHistory.shift();
+            var lagFrames=Math.round(frameOffset*st.depth);
+            var histIdx=st.parentDriveHistory.length-1-lagFrames;
+            var delayedDrive=histIdx>=0?st.parentDriveHistory[histIdx]:st.parentDriveHistory[0];
+            var propDepthFactor=Math.pow(transfer,Math.max(0,st.depth-1));
+            parentDrive=delayedDrive*propDepthFactor*0.35;
           }
           var angAccel=springAccel-dampingAccel+driveAccel+parentDrive;
           st.angularVelocity+=angAccel*dt;
@@ -1141,7 +1162,7 @@ function App(){
   this.previewData=null;this.animName='';this.time=0;
   this.isPlaying=true;this.playSpeed=1;this.lastTick=0;this.mode='original';
   this._lastDebugFrame=-1;
-  this.params={swing:65,inertia:30,damping:50,inertiaDecay:50,stiffness:30,propagation:50,wind:0,gravity:0,mix:100,fps:30,keyframeSpacing:2,depthDecay:70};
+  this.params={amplitude:80,peakOffset:0,transfer:85,period:18,frameOffset:2,damping:55,wind:0,gravity:0,mix:100,fps:30,keyframeSpacing:2,depthDecay:70};
   dbg.init();
   this.cvs=document.getElementById('canvas');
   this.R=new Renderer(this.cvs);this.R.resize();
@@ -1197,18 +1218,17 @@ App.prototype._bindUI=function(){
   };
 
   var pm=[
-    ['p-inertia','swing','v-inertia',function(v){return v;}],
-    ['p-strength','inertia','v-strength',function(v){return v;}],
+    ['p-amplitude','amplitude','v-amplitude',function(v){return v;}],
+    ['p-peak','peakOffset','v-peak',function(v){return v+'帧';}],
+    ['p-transfer','transfer','v-transfer',function(v){return v+'%';}],
+    ['p-period','period','v-period',function(v){return v+'帧';}],
+    ['p-frame-offset','frameOffset','v-frame-offset',function(v){return v+'帧';}],
     ['p-damping','damping','v-damping',function(v){return v;}],
-    ['p-inertia-decay','inertiaDecay','v-inertia-decay',function(v){return v;}],
-    ['p-mass','stiffness','v-mass',function(v){return v;}],
     ['p-wind','wind','v-wind',function(v){return v;}],
     ['p-gravity','gravity','v-gravity',function(v){return v;}],
     ['p-mix','mix','v-mix',function(v){return v;}],
     ['p-fps','fps','v-fps',function(v){return v;}],
-    ['p-keyframe','keyframeSpacing','v-keyframe',function(v){return v;}],
-    ['p-depth-decay','depthDecay','v-depth-decay',function(v){return v;}],
-    ['p-propagation','propagation','v-propagation',function(v){return v;}]
+    ['p-keyframe','keyframeSpacing','v-keyframe',function(v){return v;}]
   ];
   for(var pi=0;pi<pm.length;pi++){
     (function(id,key,vid,fmt){
