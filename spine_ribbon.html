@@ -248,8 +248,99 @@ function sampleCurve(curve,t){
   return evalCubicBezier(t,curve.x1,curve.y1,curve.x2,curve.y2);
 }
 
+function cloneJson(o){return JSON.parse(JSON.stringify(o));}
+
+function bezierByTime(t, t1,v1, cx1,cy1, cx2,cy2, t2,v2){
+  if(t<=t1)return v1;if(t>=t2)return v2;
+  var lo=0,hi=1,u=0.5;
+  for(var ii=0;ii<20;ii++){
+    var bx=(1-u)*(1-u)*(1-u)*t1+3*(1-u)*(1-u)*u*cx1+3*(1-u)*u*u*cx2+u*u*u*t2;
+    if(Math.abs(bx-t)<1e-6)break;
+    if(bx<t)lo=u;else hi=u;u=(lo+hi)*0.5;
+  }
+  return (1-u)*(1-u)*(1-u)*v1+3*(1-u)*(1-u)*u*cy1+3*(1-u)*u*u*cy2+u*u*u*v2;
+}
+
+function bezierNorm(normT, cx1,cy1,cx2,cy2){
+  var lo=0,hi=1,u=0.5;
+  for(var ii=0;ii<15;ii++){
+    var bx=3*(1-u)*(1-u)*u*cx1+3*(1-u)*u*u*cx2+u*u*u;
+    if(Math.abs(bx-normT)<1e-7)break;
+    if(bx<normT)lo=u;else hi=u;u=(lo+hi)*0.5;
+  }
+  return 3*(1-u)*(1-u)*u*cy1+3*(1-u)*u*u*cy2+u*u*u;
+}
+
+function interpTimelineValue(kfs,time,field,defaultVal,isV4){
+  if(!kfs||kfs.length===0)return defaultVal;
+  var before=kfs[0],after=kfs[kfs.length-1];
+  for(var i=0;i<kfs.length;i++){
+    var kt=kfs[i].time!=null?kfs[i].time:0;
+    if(kt<=time)before=kfs[i];
+    if(kt>time){after=kfs[i];break;}
+  }
+  var vA=before[field]!=null?before[field]:defaultVal;
+  if(before===after)return vA;
+  var tA=before.time!=null?before.time:0,tB=after.time!=null?after.time:0;
+  var vB=after[field]!=null?after[field]:defaultVal;
+  if(Math.abs(tB-tA)<1e-8)return vA;
+  var curve=before.curve;
+  if(!curve||curve==='linear')return lerp(vA,vB,(time-tA)/(tB-tA));
+  if(curve==='stepped')return vA;
+  if(Array.isArray(curve)&&curve.length>=4){
+    if(isV4)return bezierByTime(time,tA,vA,curve[0],curve[1],curve[2],curve[3],tB,vB);
+    return lerp(vA,vB,bezierNorm((time-tA)/(tB-tA),curve[0],curve[1],curve[2],curve[3]));
+  }
+  if(typeof curve==='string'&&NAMED_CURVES[curve]){
+    var c=NAMED_CURVES[curve];
+    return lerp(vA,vB,bezierNorm((time-tA)/(tB-tA),c[0],c[1],c[2],c[3]));
+  }
+  return lerp(vA,vB,(time-tA)/(tB-tA));
+}
+
+function interpTimelineXY(kfs,time,defX,defY,isV4){
+  if(!kfs||kfs.length===0)return{x:defX,y:defY};
+  var before=kfs[0],after=kfs[kfs.length-1];
+  for(var i=0;i<kfs.length;i++){
+    var kt=kfs[i].time!=null?kfs[i].time:0;
+    if(kt<=time)before=kfs[i];
+    if(kt>time){after=kfs[i];break;}
+  }
+  var xA=before.x!=null?before.x:defX,yA=before.y!=null?before.y:defY;
+  if(before===after)return{x:xA,y:yA};
+  var tA=before.time!=null?before.time:0,tB=after.time!=null?after.time:0;
+  var xB=after.x!=null?after.x:defX,yB=after.y!=null?after.y:defY;
+  if(Math.abs(tB-tA)<1e-8)return{x:xA,y:yA};
+  var curve=before.curve,lt=(time-tA)/(tB-tA);
+  if(!curve||curve==='linear')return{x:lerp(xA,xB,lt),y:lerp(yA,yB,lt)};
+  if(curve==='stepped')return{x:xA,y:yA};
+  if(Array.isArray(curve)){
+    if(isV4&&curve.length>=8){
+      return{
+        x:bezierByTime(time,tA,xA,curve[0],curve[1],curve[2],curve[3],tB,xB),
+        y:bezierByTime(time,tA,yA,curve[4],curve[5],curve[6],curve[7],tB,yB)
+      };
+    }
+    if(isV4&&curve.length>=4){
+      return{
+        x:bezierByTime(time,tA,xA,curve[0],curve[1],curve[2],curve[3],tB,xB),
+        y:bezierByTime(time,tA,yA,curve[0],curve[1],curve[2],curve[3],tB,yB)
+      };
+    }
+    if(curve.length>=4){
+      var ct=bezierNorm(lt,curve[0],curve[1],curve[2],curve[3]);
+      return{x:lerp(xA,xB,ct),y:lerp(yA,yB,ct)};
+    }
+  }
+  if(typeof curve==='string'&&NAMED_CURVES[curve]){
+    var c=NAMED_CURVES[curve],ct2=bezierNorm(lt,c[0],c[1],c[2],c[3]);
+    return{x:lerp(xA,xB,ct2),y:lerp(yA,yB,ct2)};
+  }
+  return{x:lerp(xA,xB,lt),y:lerp(yA,yB,lt)};
+}
+
 // HTML entity escape for safe innerHTML injection
-function escHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 
 // ═══════════════════════════════════
 //  DEBUG
@@ -258,12 +349,12 @@ var dbg={
   el:null,
   init:function(){this.el=document.getElementById('debug-panel');},
   clear:function(){if(this.el)this.el.innerHTML='';},
-  t:function(s){if(this.el)this.el.innerHTML+='<div class="dt">'+s+'</div>';},
-  l:function(s){if(this.el)this.el.innerHTML+='<div class="dl">'+s+'</div>';},
-  w:function(s){if(this.el)this.el.innerHTML+='<div class="dw">'+s+'</div>';},
-  e:function(s){if(this.el)this.el.innerHTML+='<div class="de">'+s+'</div>';},
-  k:function(s){if(this.el)this.el.innerHTML+='<div class="dk">'+s+'</div>';},
-  d:function(s){if(this.el)this.el.innerHTML+='<div class="dd">'+s+'</div>';},
+  t:function(s){if(this.el)this.el.innerHTML+='<div class="dt">'+escHtml(s)+'</div>';},
+  l:function(s){if(this.el)this.el.innerHTML+='<div class="dl">'+escHtml(s)+'</div>';},
+  w:function(s){if(this.el)this.el.innerHTML+='<div class="dw">'+escHtml(s)+'</div>';},
+  e:function(s){if(this.el)this.el.innerHTML+='<div class="de">'+escHtml(s)+'</div>';},
+  k:function(s){if(this.el)this.el.innerHTML+='<div class="dk">'+escHtml(s)+'</div>';},
+  d:function(s){if(this.el)this.el.innerHTML+='<div class="dd">'+escHtml(s)+'</div>';},
   show:function(){if(this.el)this.el.style.display='block';}
 };
 
@@ -273,7 +364,8 @@ var dbg={
 //  注意: Spine JSON 中 rotation 是相对父骨骼的局部旋转
 // ═══════════════════════════════════
 function SpineParser(json){
-  this.raw={skeleton:json.skeleton,bones:json.bones,animations:json.animations};
+  this.raw=cloneJson(json);
+  delete this.raw._forceV4;
   this.skeleton=json.skeleton||{};
   this.version=this.skeleton.spine||this.skeleton.version||'?';
   dbg.t('解析 Spine JSON');dbg.l('版本: '+this.version);
@@ -301,13 +393,14 @@ function SpineParser(json){
   }
   dbg.l('骨骼数: '+this.bones.length);
 
-  this.animations={};this.animNames=[];
+  this.animations={};this.animNames=[];this.timelineData={};
   var self=this;
 
   for(var animName in (json.animations||{})){
     var rawAnim=json.animations[animName];
     var rawBones=rawAnim.bones||{};
     var boneAnims={};var maxTime=0;
+    this.timelineData[animName]={};
 
     for(var bname in rawBones){
       var rawData=rawBones[bname];
@@ -320,6 +413,10 @@ function SpineParser(json){
         var rotKfs  = rawData.rotate   ||[];
         var trKfs   = rawData.translate||[];
         var scKfs   = rawData.scale    ||[];
+        this.timelineData[animName][bname]={
+          rotate:rotKfs,translate:trKfs,scale:scKfs,isV4:self.isSpine4,
+          baseX:baseX,baseY:baseY,baseRot:baseRot,baseSX:baseSX,baseSY:baseSY
+        };
 
         // 收集所有时间点
         var timeSet={};timeSet[0]=true;
@@ -506,6 +603,21 @@ SpineParser.prototype.sampleBone=function(boneName,animName,time){
   var x=bone.x,y=bone.y,rot=bone.rotation,sx=bone.scaleX,sy=bone.scaleY;
   var anim=this.animations[animName];
   if(!anim)return{x:x,y:y,rotation:rot,scaleX:sx,scaleY:sy};
+  var rawTl=this.timelineData&&this.timelineData[animName]&&this.timelineData[animName][boneName];
+  if(rawTl){
+    var tRaw=Math.max(0,Math.min(time,anim.duration));
+    var rotField=rawTl.isV4?'value':'angle';
+    var rotDelta=interpTimelineValue(rawTl.rotate,tRaw,rotField,0,rawTl.isV4);
+    var tr=interpTimelineXY(rawTl.translate,tRaw,0,0,rawTl.isV4);
+    var sc=interpTimelineXY(rawTl.scale,tRaw,1,1,rawTl.isV4);
+    return{
+      x:rawTl.baseX+tr.x,
+      y:rawTl.baseY+tr.y,
+      rotation:rawTl.baseRot+rotDelta,
+      scaleX:rawTl.baseSX*sc.x,
+      scaleY:rawTl.baseSY*sc.y
+    };
+  }
   var kfs=anim.bones[boneName];
   if(!kfs||kfs.length===0)return{x:x,y:y,rotation:rot,scaleX:sx,scaleY:sy};
   var t=Math.max(0,Math.min(time,anim.duration));
@@ -528,6 +640,7 @@ SpineParser.prototype.sampleBone=function(boneName,animName,time){
   }
   var lt=(t-(b4.time||0))/((aft.time||0)-(b4.time||0));
   lt=Math.max(0,Math.min(1,lt));
+  lt=sampleCurve(b4.curve,lt);
   function lrp(a,b,t){return a+(b-a)*t;}
   return{
     x:    lrp(b4.x!=null?b4.x:x,       aft.x!=null?aft.x:x,       lt),
@@ -590,6 +703,27 @@ function computeFK(parser,animName,time){
     }
   }
   return result;
+}
+
+function transformFromParent(parent,bone,local){
+  if(!parent){
+    return{x:local.x,y:local.y,parentRot:0,wSX:local.scaleX,wSY:local.scaleY};
+  }
+  var tm=bone.transformMode||'normal';
+  var inheritRot   = (tm==='normal'||tm==='noScale'||tm==='noScaleOrReflection');
+  var inheritScale = (tm==='normal'||tm==='noRotationOrReflection');
+  var pRot = inheritRot ? parent.wRot : 0;
+  var pr=deg2rad(pRot), c=Math.cos(pr), s=Math.sin(pr);
+  var stripReflect = (tm==='noRotationOrReflection'||tm==='noScaleOrReflection');
+  var pSX = inheritScale ? (stripReflect ? Math.abs(parent.wSX) : parent.wSX) : 1;
+  var pSY = inheritScale ? (stripReflect ? Math.abs(parent.wSY) : parent.wSY) : 1;
+  return{
+    x:parent.wX + (local.x*pSX)*c - (local.y*pSY)*s,
+    y:parent.wY + (local.x*pSX)*s + (local.y*pSY)*c,
+    parentRot:pRot,
+    wSX:inheritScale ? parent.wSX * local.scaleX : local.scaleX,
+    wSY:inheritScale ? parent.wSY * local.scaleY : local.scaleY
+  };
 }
 
 // ═══════════════════════════════════
@@ -784,21 +918,13 @@ var RibbonSolver={
         var wPos, wRot;
         if(i===0){
           var drv=fk0[bone.parent];
-          if(drv){
-            var dr=deg2rad(drv.wRot);
-            wPos={x:drv.wX+local.x*Math.cos(dr)-local.y*Math.sin(dr),
-                  y:drv.wY+local.x*Math.sin(dr)+local.y*Math.cos(dr)};
-            wRot=drv.wRot;
-          }else{ wPos={x:local.x,y:local.y}; wRot=0; }
+          var tr0=transformFromParent(drv,bone,local);
+          wPos={x:tr0.x,y:tr0.y}; wRot=tr0.parentRot;
         }else{
           var pn=chain[i-1];
           var pfk=fk0[pn];
-          if(pfk){
-            var pr=deg2rad(pfk.wRot);
-            wPos={x:pfk.wX+local.x*Math.cos(pr)-local.y*Math.sin(pr),
-                  y:pfk.wY+local.x*Math.sin(pr)+local.y*Math.cos(pr)};
-            wRot=pfk.wRot;
-          }else{ wPos={x:local.x,y:local.y}; wRot=0; }
+          var tr1=transformFromParent(pfk,bone,local);
+          wPos={x:tr1.x,y:tr1.y}; wRot=tr1.parentRot;
         }
         var tipAngle=deg2rad(wRot+local.rotation);
         var tipX=wPos.x+Math.cos(tipAngle)*bone.length;
@@ -824,7 +950,7 @@ var RibbonSolver={
       for(var i=0;i<chain.length;i++){
         var bn=chain[i];
         var f=fk0[bn]; var l0=parser.sampleBone(bn,animName,0);
-        if(f)results[0][bn]={wX:f.wX,wY:f.wY,wRot:f.wRot,wSX:f.wSX,wSY:f.wSY,_lRot:l0.rotation,_lx:l0.x,_ly:l0.y};
+        if(f)results[0][bn]={wX:f.wX,wY:f.wY,wRot:f.wRot,wSX:f.wSX,wSY:f.wSY,_lRot:l0.rotation,_lx:l0.x,_ly:l0.y,_lSX:l0.scaleX,_lSY:l0.scaleY};
       }
     }
 
@@ -847,23 +973,18 @@ var RibbonSolver={
           // ═══ ① 骨骼基点位置（由父骨骼约束后变换决定） ═══
           var basePos;
           var parentWorldRot;
+          var baseTr;
           if(i===0){
             var drv=getCW(bone.parent,results[frame],fkU);
-            if(drv){
-              var dr=deg2rad(drv.wRot);
-              basePos={x:drv.wX+local.x*Math.cos(dr)-local.y*Math.sin(dr),
-                       y:drv.wY+local.x*Math.sin(dr)+local.y*Math.cos(dr)};
-              parentWorldRot=drv.wRot;
-            }else{ basePos={x:local.x,y:local.y}; parentWorldRot=0; }
+            baseTr=transformFromParent(drv,bone,local);
+            basePos={x:baseTr.x,y:baseTr.y};
+            parentWorldRot=baseTr.parentRot;
           }else{
             var pn=chain[i-1];
             var pCon=getCW(pn,results[frame],fkU);
-            if(pCon){
-              var pr2=deg2rad(pCon.wRot);
-              basePos={x:pCon.wX+local.x*Math.cos(pr2)-local.y*Math.sin(pr2),
-                       y:pCon.wY+local.x*Math.sin(pr2)+local.y*Math.cos(pr2)};
-              parentWorldRot=pCon.wRot;
-            }else{ basePos={x:local.x,y:local.y}; parentWorldRot=0; }
+            baseTr=transformFromParent(pCon,bone,local);
+            basePos={x:baseTr.x,y:baseTr.y};
+            parentWorldRot=baseTr.parentRot;
           }
 
           // ═══ ② 动画端点位置 ═══
@@ -954,7 +1075,7 @@ var RibbonSolver={
           var conTipY=basePos.y+Math.sin(finalRad)*bone.length;
 
           // 直接存储基点和世界旋转（finalRot 已包含父+物理偏移，避免重复累加）
-          results[frame][bn]={wX:basePos.x,wY:basePos.y,wRot:finalRot,wSX:local.scaleX,wSY:local.scaleY,_lRot:constrainedLocalRot,_lx:local.x,_ly:local.y};
+          results[frame][bn]={wX:basePos.x,wY:basePos.y,wRot:finalRot,wSX:baseTr.wSX,wSY:baseTr.wSY,_lRot:constrainedLocalRot,_lx:local.x,_ly:local.y,_lSX:local.scaleX,_lSY:local.scaleY};
 
           // ═══ ⑩ 更新状态供下一帧使用 ═══
           st.prevConWX=conTipX;
@@ -1096,8 +1217,11 @@ App.prototype._loadFile=function(file){
       self._rawJson=json;
       // 同步版本选择器显示
       var vs=document.getElementById('spine-version');
-      self.parser=new SpineParser(json);
-      if(vs&&vs.value==='auto') vs.value=self.parser.isSpine4?'4':'3';
+      var parseJson=cloneJson(json);
+      if(vs&&vs.value==='4')parseJson._forceV4=true;
+      else if(vs&&vs.value==='3')parseJson._forceV4=false;
+      self.parser=new SpineParser(parseJson);
+      if(vs&&vs.value==='auto')dbg.l('自动检测结果: '+(self.parser.isSpine4?'Spine 4.x':'Spine 3.x'));
       self.chains=[];self.currentChain=[];self.previewData=null;self.time=0;self.mode='original';
       self.isPlaying=true;document.getElementById('btn-play').textContent='⏸';
 
@@ -1264,7 +1388,7 @@ App.prototype._updateChainUI=function(){
   for(var i=0;i<this.chains.length;i++){
     h+='<div class="ribbon-group"><div class="rg-header"><span class="rg-title">飘带组 '+(i+1)+'</span>';
     h+='<button class="btn btn-sm btn-danger" data-ri="'+i+'">✕</button></div>';
-    h+='<div class="rg-bones">'+this.chains[i].join(' → ')+'</div></div>';
+    h+='<div class="rg-bones">'+this.chains[i].map(escHtml).join(' → ')+'</div></div>';
   }
   el.innerHTML=h;
   var btns=el.querySelectorAll('[data-ri]');
@@ -1295,12 +1419,12 @@ App.prototype._reparse=function(){
   if(!this._rawJson)return;
   var v=document.getElementById('spine-version');
   var vval=v?v.value:'auto';
+  var parseJson=cloneJson(this._rawJson);
   // 强制版本
-  if(vval==='4') this._rawJson._forceV4=true;
-  else if(vval==='3') this._rawJson._forceV4=false;
-  else delete this._rawJson._forceV4;
+  if(vval==='4') parseJson._forceV4=true;
+  else if(vval==='3') parseJson._forceV4=false;
   try{
-    this.parser=new SpineParser(this._rawJson);
+    this.parser=new SpineParser(parseJson);
     this.previewData=null; this.mode='original'; this.time=0;
     this._updateBoneList(); this._updateChainUI();
     this._status('已重新解析（'+( this.parser.isSpine4?'Spine 4.x':'Spine 3.x')+'）','ok');
@@ -1324,10 +1448,10 @@ App.prototype._export=function(){
         cs[this.chains[ci][cj]]=true;
 
     // 检测 JSON 格式
-    var isNewFormat=false;
+    var isNewFormat=true;
     if(this.parser.raw.animations&&this.parser.raw.animations[this.animName]){
       var rb=this.parser.raw.animations[this.animName].bones||{};
-      for(var k in rb){if(rb[k]&&!Array.isArray(rb[k])&&(rb[k].rotate||rb[k].translate)){isNewFormat=true;break;}}
+      for(var k in rb){if(rb[k]){isNewFormat=!Array.isArray(rb[k]);break;}}
     }
 
     // 帧时间列表（按间隔采样 + 首帧 + 末帧）
@@ -1362,7 +1486,7 @@ App.prototype._export=function(){
           var xDiff=clx-bone.x, yDiff=cly-bone.y;
 
           var tStr=+t.toFixed(4);
-          if(Math.abs(rotDiff)>0.05)rotKfs.push({time:tStr,value:+rotDiff.toFixed(2)});
+          rotKfs.push({time:tStr,value:+rotDiff.toFixed(2)});
           if(Math.abs(xDiff)>0.1||Math.abs(yDiff)>0.1){
             var tkf={time:tStr};
             if(Math.abs(xDiff)>0.1)tkf.x=+xDiff.toFixed(2);
@@ -1370,11 +1494,11 @@ App.prototype._export=function(){
             trKfs.push(tkf);
           }
         }
-        if(rotKfs.length>0||trKfs.length>0){
-          anim.bones[bn]={};
-          if(rotKfs.length>0)anim.bones[bn].rotate=rotKfs;
-          if(trKfs.length>0)anim.bones[bn].translate=trKfs;
-        }
+        var boneAnim=anim.bones[bn];
+        if(!boneAnim||Array.isArray(boneAnim))boneAnim={};
+        anim.bones[bn]=boneAnim;
+        boneAnim.rotate=rotKfs;
+        if(trKfs.length>0)boneAnim.translate=trKfs;else delete boneAnim.translate;
 
       }else{
         var keyframes=[];
@@ -1386,18 +1510,23 @@ App.prototype._export=function(){
           if(!sim||!sim[bn])continue;
 
           var clx=sim[bn]._lx, cly=sim[bn]._ly, clRot=sim[bn]._lRot;
+          var clsx=sim[bn]._lSX, clsy=sim[bn]._lSY;
           if(clx==null||cly==null||clRot==null)continue;
 
           var rotDiff=normalizeAngle(clRot-bone.rotation);
           var xDiff=clx-bone.x, yDiff=cly-bone.y;
+          var sxVal=clsx!=null?clsx:bone.scaleX;
+          var syVal=clsy!=null?clsy:bone.scaleY;
 
           var kf={time:+t.toFixed(4)};
-          if(Math.abs(rotDiff)>0.05)kf.rotation=+rotDiff.toFixed(2);
+          kf.rotation=+rotDiff.toFixed(2);
           if(Math.abs(xDiff)>0.1)kf.x=+xDiff.toFixed(2);
           if(Math.abs(yDiff)>0.1)kf.y=+yDiff.toFixed(2);
+          if(Math.abs(sxVal-bone.scaleX)>0.001)kf.scaleX=+sxVal.toFixed(4);
+          if(Math.abs(syVal-bone.scaleY)>0.001)kf.scaleY=+syVal.toFixed(4);
           keyframes.push(kf);
         }
-  if(keyframes.length>0) anim.bones[bn]=keyframes;
+        if(keyframes.length>0) anim.bones[bn]=keyframes;
       }
     }
     anim.duration=data.duration;
